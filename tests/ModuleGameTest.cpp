@@ -16,6 +16,7 @@
 #include <nomad/game/SceneObject.hpp>
 
 #include <nomad/game/resource/Animation.hpp>
+#include <nomad/game/resource/FontObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 #include <nomad/game/resource/Sprite.hpp>
 #include <nomad/game/resource/SpritePacker.hpp>
@@ -26,6 +27,7 @@
 
 #include <nomad/log/MemorySink.hpp>
 
+#include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ClassType.hpp>
 #include <nomad/script/Hub.hpp>
 #include <nomad/script/NativeFunction.hpp>
@@ -55,6 +57,7 @@
 
 #include <algorithm>
 #include <array>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <stdexcept>
@@ -66,6 +69,27 @@ using namespace nomad;
 using namespace nomad::test;
 
 namespace {
+
+void executeEntityArrayFunction(
+    VirtualMachine& machine,
+    const CallableId functionId,
+    const std::initializer_list<Entity*> entities
+) {
+    const auto array = Array1dObjectRef::adopt(new Array1dObject(
+        machine.getRuntime()->getTypeByName("Entity"),
+        static_cast<NomadInteger>(entities.size())
+    ));
+    auto index = NomadInteger{0};
+    for (auto* entity : entities) {
+        RuntimeValue value;
+        value.setObjectValue(entity->getEntityObject());
+        array->setValue(index++, value);
+    }
+
+    RuntimeValue argument;
+    argument.setObjectValue(array.get());
+    machine.executeFunction(functionId, {argument});
+}
 
 void checkSprite(const Entity& entity, const Sprite& expected) {
     const auto* actual = entity.getSprite();
@@ -204,7 +228,7 @@ BOOST_AUTO_TEST_CASE(script_body_enum_preserves_typed_receiver_and_array_body_co
     RuntimeValue targetValues;
     targetValues.setObjectValue(targets.get());
     const std::vector arguments{receiverValue, targetValues};
-    game->executeFunction(configure, &scene, &receiver, others, arguments);
+    game->executeFunction(configure, &scene, &receiver, arguments);
     BOOST_CHECK(receiver.getBodyShape() == BodyShape::Circle);
     BOOST_CHECK(receiver.getBodyType() == BodyType::Dynamic);
     BOOST_TEST(receiver.getBodyRadius() == 3.0f);
@@ -215,7 +239,7 @@ BOOST_AUTO_TEST_CASE(script_body_enum_preserves_typed_receiver_and_array_body_co
         BOOST_TEST(entity->getBodyHeight() == 5.0f);
     }
 
-    game->executeFunction(clear, &scene, &receiver, others, arguments);
+    game->executeFunction(clear, &scene, &receiver, arguments);
     BOOST_CHECK(receiver.getBodyShape() == BodyShape::None);
     for (const auto* entity : others) {
         BOOST_CHECK(entity->getBodyShape() == BodyShape::None);
@@ -520,15 +544,36 @@ BOOST_AUTO_TEST_CASE(scene_sensor_callbacks_resolve_entities_without_native_user
         "recordPhysicsNotice",
         [&](VirtualMachine* active) {
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == sensor);
-            BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == visitor);
+            auto* counterparts = active->getParameter(1).asObject<Array1dObject>();
+            BOOST_REQUIRE(counterparts != nullptr);
+            BOOST_REQUIRE(counterparts->getCount() == 1U);
+            RuntimeValue counterpart;
+            const RuntimeValueGuard owner(*runtime.getTypeByName("Entity"), &counterpart);
+            counterparts->getValue(0, counterpart);
+            BOOST_TEST(counterpart.getObjectValue() == visitor->getEntityObject());
             observed.push_back(active->getIntegerParameter(0));
         },
-        {defParameter("code", runtime.getIntegerType(), "")},
+        {
+            defParameter("code", runtime.getIntegerType(), ""),
+            defParameter(
+                "other",
+                runtime.getTypeByName("Entity.OnBeginCollision")->asCallback()->getParameterType(0),
+                ""
+            )
+        },
         runtime.getVoidType(),
         ""
     ).isValid());
-    const auto begin = compile("physicsBegin", "recordPhysicsNotice 1");
-    const auto end = compile("physicsEnd", "recordPhysicsNotice 2");
+    const auto begin = compile(
+        "physicsBegin",
+        "fun retainPhysicsBegin callback:Entity.OnBeginCollision\nreturn callback\nend\n"
+        "return retainPhysicsBegin fun other\nrecordPhysicsNotice 1 other\nend"
+    );
+    const auto end = compile(
+        "physicsEnd",
+        "fun retainPhysicsEnd callback:Entity.OnEndCollision\nreturn callback\nend\n"
+        "return retainPhysicsEnd fun other\nrecordPhysicsNotice 2 other\nend"
+    );
     runtime.initializeScripts();
     Scene scene(game.get(), 1);
     auto sensorOwner = std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
@@ -541,8 +586,11 @@ BOOST_AUTO_TEST_CASE(scene_sensor_callbacks_resolve_entities_without_native_user
     visitor->setCircleBody(BodyType::Dynamic, 1.0f);
     visitor->setMask(2);
     visitor->setCollisionMask(1);
-    sensor->setOnBeginCollisionWith(2, virtualMachine->createClosure(&runtime, begin));
-    sensor->setOnEndCollisionWith(2, virtualMachine->createClosure(&runtime, end));
+    const Interpreter interpreter(*virtualMachine);
+    const auto beginValue = interpreter.runFunction(begin, {});
+    const auto endValue = interpreter.runFunction(end, {});
+    sensor->setOnBeginCollisionWith(2, ClosureRef(beginValue.getValue().asObject<Closure>()));
+    sensor->setOnEndCollisionWith(2, ClosureRef(endValue.getValue().asObject<Closure>()));
     scene.addEntity(std::move(sensorOwner));
     scene.addEntity(std::move(visitorOwner));
     scene.update(game.get());
@@ -561,6 +609,231 @@ BOOST_AUTO_TEST_CASE(scene_sensor_callbacks_resolve_entities_without_native_user
     BOOST_TEST(!retained->getValid());
     scene.update(game.get());
     BOOST_TEST(observed == std::vector<NomadInteger>({1, 2, 1}));
+}
+
+BOOST_AUTO_TEST_CASE(collision_messages_use_explicit_counterpart_arrays_and_nomad_mask_dispatch) {
+    auto game = createGame();
+    compile("explicitCollisionMessages", R"nomad(
+class CollisionObservation
+    stages = ""
+    captured = ""
+    other = new Entity[0]
+end
+fun installCollisionMessages target:Entity label:string
+    observation = new CollisionObservation
+    target.onBeginCollision fun other
+        observation.stages = $"{observation.stages}begin;"
+        observation.captured = label
+        observation.other = other
+        this.opacity = 0.25
+        for entity in other
+            entity.name = "counterpart"
+        end
+    end
+    target.onBeginCollisionWith 2 fun other
+        observation.stages = $"{observation.stages}obsolete;"
+    end
+    target.onBeginCollisionWith 2 fun other
+        observation.stages = $"{observation.stages}mask2;"
+        assert this.opacity == 0.25
+    end
+    target.onBeginCollisionWith 4 fun other
+        observation.stages = $"{observation.stages}mask4;"
+    end
+    target.onEndCollision fun other
+        observation.stages = $"{observation.stages}end;"
+        observation.other = other
+    end
+    target.onEndCollisionWith 2 fun other
+        observation.stages = $"{observation.stages}end2;"
+    end
+    label = "changed after registration"
+    return observation
+end
+fun clearCollisionMessages target:Entity
+    target.onBeginCollision Entity.OnBeginCollision.empty
+    target.onBeginCollisionWith 2 Entity.OnBeginCollision.empty
+    target.onBeginCollisionWith 4 Entity.OnBeginCollision.empty
+    target.onEndCollision Entity.OnEndCollision.empty
+    target.onEndCollisionWith 2 Entity.OnEndCollision.empty
+end
+fun retainedBegin target:Entity
+    target.name = "unbound function"
+end
+)nomad");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Scene ambient(game.get(), 2);
+    Entity target(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    Entity counterpart(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    Entity unrelated(ambient, game->getEntityVariables(), 3, 0.0f, 0.0f, 0);
+    generated::game::Entity handle(*virtualMachine, target.getEntityObject());
+    const auto reference = handle.toValue(*virtualMachine);
+    const std::array arguments{
+        reference,
+        makeBindingStringValue(*runtime.getStringType(), "registration snapshot")
+    };
+    const Interpreter interpreter(*virtualMachine);
+    game->getCurrentContext()->reset(&ambient, &unrelated);
+    const auto observation = interpreter.runFunction(runtime.getScriptFunctionId("installCollisionMessages"), arguments);
+    BOOST_TEST(game->getCurrentContext()->getScene() == &ambient);
+    const auto inspect = interpreter.createObjectReceiver(
+        *runtime.getTypeByName("CollisionObservation")->asClassType(),
+        observation.getValue().getObjectValue()
+    );
+    const auto* installed = target.getOnBeginCollision().get();
+    BOOST_CHECK_THROW(target.setOnBeginCollision(
+        virtualMachine->createClosure(&runtime, runtime.getScriptFunctionId("retainedBegin"))
+    ), NomadException);
+    BOOST_TEST(target.getOnBeginCollision().get() == installed);
+    target.triggerBeginCollision(&counterpart, 2);
+    BOOST_TEST(inspect->getMemberValue("stages").getValue().getStringValue() == "begin;mask2;");
+    BOOST_TEST(inspect->getMemberValue("captured").getValue().getStringValue() == "registration snapshot");
+    const auto snapshot = getBindingArrayValue(inspect->getMemberValue("other"));
+    BOOST_TEST(snapshot->getCount() == 1U);
+    target.triggerBeginCollision(nullptr, 4);
+    BOOST_TEST(inspect->getMemberValue("stages").getValue().getStringValue() == "begin;mask2;begin;mask4;");
+    BOOST_TEST(getBindingArrayValue(inspect->getMemberValue("other"))->getCount() == 0U);
+    BOOST_TEST(snapshot->getCount() == 1U);
+    BOOST_TEST(counterpart.getName() == "counterpart");
+    BOOST_TEST(unrelated.getOpacity() == 1.0f);
+    target.triggerEndCollision(&counterpart, 2);
+    BOOST_TEST(inspect->getMemberValue("stages").getValue().getStringValue() ==
+        "begin;mask2;begin;mask4;end;end2;");
+    const auto finalStages = inspect->getMemberValue("stages");
+    (void)interpreter.runFunction(runtime.getScriptFunctionId("clearCollisionMessages"), {&reference, 1});
+    target.triggerBeginCollision(&counterpart, 6);
+    target.triggerEndCollision(nullptr, 2);
+    BOOST_TEST(inspect->getMemberValue("stages").getValue().getStringValue() ==
+        finalStages.getValue().getStringValue());
+}
+
+BOOST_AUTO_TEST_CASE(explicit_entity_properties_target_their_receiver_and_preserve_native_state) {
+    auto game = createGame();
+    compileGameResources(runtime);
+    compile("explicitEntityProperties", R"nomad(
+fun changeEntityProperties target:Entity
+    target.layer = 3
+    target.text = "text through a reference"
+    target.textColor = 0x11223344
+    target.textWidth = 42.0
+    target.textHeight = 24.0
+    target.textLineSpacing = 2.0
+    target.textX = -3.0
+    target.textY = 5.0
+    assert target.distanceMoved == 5.0
+    assert target.hasMoved
+end
+)nomad");
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity target(scene, game->getEntityVariables(), 1, 3.0f, 4.0f, 0);
+    Entity ambient(scene, game->getEntityVariables(), 2, 0.0f, 0.0f, 0);
+    target.setPreviousPosition(PointF{0.0f, 0.0f});
+    target.setCircleBody(BodyType::Dynamic, 1.0f);
+    const auto world = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
+    target.beforeSimulationUpdate(world);
+    const PhysicsBodyRef body(target.getPhysicsBody());
+    game->getCurrentContext()->reset(&scene, &ambient);
+    const auto reference = generated::game::Entity(*virtualMachine, target.getEntityObject()).toValue(*virtualMachine);
+    (void)Interpreter(*virtualMachine).runFunction(runtime.getScriptFunctionId("changeEntityProperties"), {&reference, 1});
+    BOOST_TEST(target.getLayer() == 3);
+    BOOST_TEST(target.getText() == "text through a reference");
+    BOOST_TEST(target.getTextColor().rgba == 0x11223344U);
+    BOOST_TEST(target.getTextWidth() == 42.0f);
+    BOOST_TEST(target.getTextHeight() == 24.0f);
+    BOOST_TEST(target.getTextLineSpacing() == 2.0f);
+    BOOST_TEST(target.getTextX() == -3.0f);
+    BOOST_TEST(target.getTextY() == 5.0f);
+    BOOST_TEST(ambient.getText().empty());
+    BOOST_TEST(ambient.getLayer() == 0);
+    BOOST_TEST(game->getCurrentContext()->getThisEntity() == &ambient);
+    const auto texture = game->getResources()->getTextures()->createTexture("reference-sprite", 4, 3);
+    (void)game->getResources()->getSprites()->registerSprite(
+        "reference",
+        texture,
+        Rectangle{0, 0, 4, 3},
+        Rectangle{0, 0, 4, 3}
+    );
+    generated::game::Entity handle(*virtualMachine, target.getEntityObject());
+    handle.setSpriteName(*virtualMachine, "reference");
+    BOOST_TEST(handle.getSpriteName(*virtualMachine) == "reference");
+    BOOST_TEST(handle.getSpriteWidth(*virtualMachine) == 4);
+    BOOST_TEST(handle.getSpriteHeight(*virtualMachine) == 3);
+    handle.setSpriteName(*virtualMachine, "missing-reference");
+    BOOST_TEST(handle.getSpriteName(*virtualMachine) == "reference");
+    BOOST_TEST(ambient.getSprite() == nullptr);
+    target.beforeSimulationUpdate(world);
+    BOOST_TEST(!body->getValid());
+    BOOST_TEST(target.getPhysicsBody()->getValid());
+}
+
+BOOST_AUTO_TEST_CASE(collision_message_removal_stops_later_mask_handlers) {
+    auto game = createGame();
+    auto laterHandler = false;
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "removeCollisionReceiver",
+        [&](VirtualMachine*) {
+            auto* context = game->getCurrentContext();
+            context->getScene()->removeEntity(context->getThisEntity());
+        },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    BOOST_REQUIRE(runtime.registerNativeFunction(
+        "markLaterCollisionHandler",
+        [&](VirtualMachine*) { laterHandler = true; },
+        {},
+        runtime.getVoidType(),
+        ""
+    ).isValid());
+    compile(
+        "collisionRemoval",
+        "fun installCollisionRemoval target:Entity\n"
+        "target.onBeginCollision fun other\nremoveCollisionReceiver\nend\n"
+        "target.onBeginCollisionWith 1 fun other\nmarkLaterCollisionHandler\nend\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    scene.addEntity(std::make_unique<Entity>(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0));
+    auto* entity = scene.getEntityById(1);
+    const auto value = generated::game::Entity(*virtualMachine, entity->getEntityObject()).toValue(*virtualMachine);
+    (void)Interpreter(*virtualMachine).runFunction(
+        runtime.getScriptFunctionId("installCollisionRemoval"),
+        {&value, 1}
+    );
+    BOOST_CHECK_THROW(entity->triggerBeginCollision(nullptr, 1), NomadException);
+    BOOST_TEST(scene.getEntityById(1) == nullptr);
+    BOOST_TEST(!laterHandler);
+    game->getCurrentContext()->reset(nullptr, nullptr);
+}
+
+BOOST_AUTO_TEST_CASE(other_is_an_ordinary_parameter_without_an_ambient_context_or_api) {
+    auto game = createGame();
+    BOOST_TEST(runtime.getContextId("other").isInvalid());
+    BOOST_TEST(runtime.getDynamicVariableId("other").isInvalid());
+    for (auto id = runtime.getFirstDynamicVariableId(); id.isValid(); id = runtime.getNextDynamicVariableId(id)) {
+        BOOST_TEST(!runtime.getDynamicVariableName(id).starts_with("other."));
+    }
+
+    for (auto index = NomadIndex{0}; index < runtime.getCallableCount(); ++index) {
+        const auto* callable = runtime.getCallable(CallableId{static_cast<NomadId>(index)});
+        if (callable != nullptr) {
+            BOOST_TEST(!callable->getQualifiedName().starts_with("other."));
+        }
+    }
+
+    const auto update = compile(
+        "ordinaryOtherParameter",
+        "params other:Entity[]\nfor entity in other\nentity.name = \"explicit\"\nend"
+    );
+    runtime.initializeScripts();
+    Scene scene(game.get(), 1);
+    Entity entity(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
+    executeEntityArrayFunction(*virtualMachine, update, {&entity});
+    executeEntityArrayFunction(*virtualMachine, update, {});
+    BOOST_TEST(entity.getName() == "explicit");
 }
 
 BOOST_AUTO_TEST_CASE(scene_layer_changes_recreate_body_resources_in_the_destination_world) {
@@ -1280,7 +1553,6 @@ BOOST_AUTO_TEST_CASE(native_entity_update_callbacks_replace_clear_and_propagate_
             BOOST_TEST(active == virtualMachine.get());
             BOOST_TEST(game->getCurrentContext()->getScene() == expected->getScene());
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == expected);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
             stages.push_back(stage);
             if (stage == 80) {
                 active->fault("Expected Entity update failure");
@@ -1827,6 +2099,7 @@ BOOST_AUTO_TEST_CASE(native_scene_storage_runs_source_defaults_and_private_const
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error ? formatDiagnostic(*error) : "Scene source did not compile"));
+    bindGameEntityMembers(sourceRuntime);
     bindGameSceneMembers(sourceRuntime);
     sourceRuntime.initializeScripts();
     const auto objectsBefore = Runtime::getObjectCount();
@@ -2234,11 +2507,11 @@ BOOST_AUTO_TEST_CASE(entity_presentation_fields_share_nomad_native_and_legacy_co
     BOOST_TEST(alias.getVisible(*virtualMachine));
     BOOST_TEST(alias.getOpacity(*virtualMachine) == 0.5f);
     BOOST_TEST(alias.getZ(*virtualMachine) == -2.0f);
-    game->getCurrentContext()->addOtherEntity(&first);
-    game->getCurrentContext()->addOtherEntity(&second);
-    const Interpreter interpreter(*virtualMachine);
-    InterpreterContext context(interpreter);
-    BOOST_REQUIRE(interpreter.execute("other.opacity = 0.75", context));
+    const auto setOpacity = compile(
+        "setArrayOpacity",
+        "params other:Entity[]\nfor entity in other\nentity.opacity = 0.75\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, setOpacity, {&first, &second});
     BOOST_TEST(first.getOpacity() == 0.75f);
     BOOST_TEST(second.getOpacity() == 0.75f);
 }
@@ -2248,7 +2521,6 @@ BOOST_AUTO_TEST_CASE(entity_queries_return_snapshots_on_the_caller_without_chang
     VirtualMachine caller(&runtime);
     Scene* ambientScene = nullptr;
     Entity* ambientEntity = nullptr;
-    std::vector<Entity*> ambientOthers;
     std::vector<NomadObject*> visited;
     const auto* entityType = runtime.getTypeByName("Entity");
     BOOST_REQUIRE(runtime.registerNativeFunction(
@@ -2257,8 +2529,6 @@ BOOST_AUTO_TEST_CASE(entity_queries_return_snapshots_on_the_caller_without_chang
             BOOST_TEST(active == &caller);
             BOOST_TEST(game->getCurrentContext()->getScene() == ambientScene);
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntities() == ambientOthers,
-                boost::test_tools::per_element());
             visited.push_back(active->getParameter(0).getObjectValue());
         },
         {defParameter("entity", entityType, "")},
@@ -2338,9 +2608,7 @@ end
     auto* fourthObject = addEntity(*second, 1, 1, "match");
     ambientScene = second;
     ambientEntity = second->getEntityById(1);
-    ambientOthers = {first->getEntityById(2)};
     game->getCurrentContext()->reset(ambientScene, ambientEntity);
-    game->getCurrentContext()->setOtherEntities(ambientOthers);
     const generated::game::game_SelectPredicate predicate(
         caller,
         caller.createClosure(&runtime, runtime.getScriptFunctionId("includeQueryEntity"))
@@ -2416,7 +2684,6 @@ end
 
     ambientScene = nullptr;
     ambientEntity = nullptr;
-    ambientOthers.clear();
     game->getCurrentContext()->reset(nullptr, nullptr);
     checkMatches(bindings.invokeSelect(caller, predicate), {firstObject, secondObject, thirdObject, fourthObject});
     checkMatches(getBindingArrayValue(interpreter.runFunction(
@@ -2449,14 +2716,12 @@ BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_fail
     auto visits = NomadIndex{0};
     Scene* scene = nullptr;
     Entity* ambientEntity = nullptr;
-    Entity* ambientOther = nullptr;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "visitMutableQueryCandidate",
         [&](VirtualMachine* active) {
             BOOST_TEST(active == &caller);
             BOOST_TEST(game->getCurrentContext()->getScene() == scene);
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
-            BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == ambientOther);
             ++visits;
             if (mutateCandidates && visits == 1) {
                 scene->removeEntity(scene->getEntityById(2));
@@ -2498,10 +2763,8 @@ BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_fail
     }
 
     ambientEntity = target.getEntityById(1);
-    ambientOther = target.getEntityById(3);
     auto* removedObject = target.getEntityById(2)->getEntityObject();
     game->getCurrentContext()->reset(&target, ambientEntity);
-    game->getCurrentContext()->addOtherEntity(ambientOther);
     const generated::game::game_SelectPredicate predicate(
         caller,
         caller.createClosure(&runtime, runtime.getScriptFunctionId("includeMutableCandidate"))
@@ -2540,7 +2803,6 @@ BOOST_AUTO_TEST_CASE(entity_query_candidates_survive_predicate_mutation_and_fail
     BOOST_TEST(Runtime::getObjectCount() == objectsBeforeFailure);
     BOOST_TEST(game->getCurrentContext()->getScene() == &target);
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == ambientEntity);
-    BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == ambientOther);
 }
 
 BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
@@ -2609,11 +2871,11 @@ BOOST_AUTO_TEST_CASE(entity_name_shares_source_native_and_legacy_storage) {
     BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 1);
     BOOST_REQUIRE(interpreter.execute("matches[0].id", context));
     BOOST_TEST(context.getResult()->getValue().getIntegerValue() == first->getId());
-    BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
-    game->getCurrentContext()->addOtherEntity(first);
-    BOOST_TEST(game->getCurrentContext()->getFirstOtherEntity() == first);
-    game->getCurrentContext()->addOtherEntity(second);
-    BOOST_REQUIRE(interpreter.execute("other.name = \"broadcast\"", context));
+    const auto renameArray = compile(
+        "renameEntityArray",
+        "params other:Entity[]\nfor entity in other\nentity.name = \"broadcast\"\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, renameArray, {first, second});
     BOOST_TEST(alias.getName(*virtualMachine) == "broadcast");
     BOOST_TEST(second->getName() == "broadcast");
     BOOST_REQUIRE(interpreter.execute("this.name = \"current-name\"", context));
@@ -2662,13 +2924,14 @@ BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage
     alias.setCollisionMask(caller, -2);
     BOOST_TEST(first.getCollisionMask() == -2);
 
-    game->getCurrentContext()->addOtherEntity(&first);
-    game->getCurrentContext()->addOtherEntity(&second);
     const Interpreter interpreter(*virtualMachine);
     InterpreterContext context(interpreter);
-    BOOST_REQUIRE(interpreter.execute("other.mask = 64", context));
-    BOOST_REQUIRE(interpreter.execute("other.collisionMask = 128", context));
-    BOOST_REQUIRE(interpreter.execute("other.sensorMask = 256", context));
+    const auto setArrayFilters = compile(
+        "setArrayFilters",
+        "params other:Entity[]\n"
+        "for entity in other\nentity.mask = 64\nentity.collisionMask = 128\nentity.sensorMask = 256\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, setArrayFilters, {&first, &second});
     BOOST_TEST(first.getMask() == 64);
     BOOST_TEST(second.getMask() == 64);
     BOOST_TEST(first.getCollisionMask() == 128);
@@ -2678,7 +2941,8 @@ BOOST_AUTO_TEST_CASE(entity_filter_fields_share_source_native_and_legacy_storage
     BOOST_REQUIRE(interpreter.execute("this.sensorMask = 0", context));
     BOOST_TEST(first.getSensorMask() == 256);
     BOOST_TEST(second.getSensorMask() == 0);
-    BOOST_REQUIRE(interpreter.execute("other.sensorMask", context));
+    context.setVariable("target", runtime.getTypeByName("Entity"), receiver);
+    BOOST_REQUIRE(interpreter.execute("target.sensorMask", context));
     BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 256);
 }
 
@@ -2896,13 +3160,13 @@ BOOST_AUTO_TEST_CASE(entity_animation_controls_share_source_native_and_legacy_st
     BOOST_TEST(alias.getAnimationReverse(caller));
     BOOST_TEST(first.getAnimation() == nullptr);
 
-    game->getCurrentContext()->addOtherEntity(&first);
-    game->getCurrentContext()->addOtherEntity(&second);
-    const Interpreter interpreter(*virtualMachine);
-    InterpreterContext context(interpreter);
-    BOOST_REQUIRE(interpreter.execute("other.animation.speed = 5", context));
-    BOOST_REQUIRE(interpreter.execute("other.animation.repeat = true", context));
-    BOOST_REQUIRE(interpreter.execute("other.animation.reverse = false", context));
+    const auto setArrayPlayback = compile(
+        "setArrayPlayback",
+        "params other:Entity[]\n"
+        "for entity in other\n"
+        "entity.animationDuration = 5\nentity.animationRepeat = true\nentity.animationReverse = false\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, setArrayPlayback, {&first, &second});
     BOOST_TEST(first.getAnimationDuration() == 5);
     BOOST_TEST(second.getAnimationDuration() == 5);
     BOOST_TEST(first.getAnimationRepeat());
@@ -2978,13 +3242,13 @@ BOOST_AUTO_TEST_CASE(entity_animation_identity_shares_source_native_and_legacy_s
     BOOST_TEST(alias.getAnimationName(caller) == embeddedName);
     BOOST_TEST(first.getAnimationName() == embeddedName);
 
-    game->getCurrentContext()->addOtherEntity(&first);
-    game->getCurrentContext()->addOtherEntity(&second);
-    const Interpreter interpreter(*virtualMachine);
-    InterpreterContext context(interpreter);
-    BOOST_REQUIRE(interpreter.execute("other.animation.name = \"legacy\"", context));
-    BOOST_REQUIRE(interpreter.execute("other.animation.variant = \"dash\"", context));
-    BOOST_REQUIRE(interpreter.execute("other.animation.direction = \"up\"", context));
+    const auto setArrayAnimation = compile(
+        "setArrayAnimation",
+        "params other:Entity[]\n"
+        "for entity in other\n"
+        "entity.animationName = \"legacy\"\nentity.animationVariant = \"dash\"\nentity.animationDirection = \"up\"\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, setArrayAnimation, {&first, &second});
     for (const auto* entity : {&first, &second}) {
         BOOST_TEST(entity->getAnimationName() == "legacy");
         BOOST_TEST(entity->getAnimationVariant() == "dash");
@@ -3096,7 +3360,6 @@ BOOST_AUTO_TEST_CASE(entity_source_animation_controls_preserve_countdown_and_cal
         [&](VirtualMachine*) {
             ++completions;
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
         },
         {},
         runtime.getVoidType(),
@@ -3586,7 +3849,6 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
             stages.push_back(active->getIntegerParameter(0));
             BOOST_TEST(active == virtualMachine.get());
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
         },
         {defParameter("stage", runtime.getIntegerType(), "")},
         runtime.getVoidType(),
@@ -3634,7 +3896,6 @@ BOOST_AUTO_TEST_CASE(entity_animation_rearming_preserves_captures_native_context
     }
 
     game->getCurrentContext()->reset(&scene, &owner);
-    game->getCurrentContext()->addOtherEntity(&owner);
     target.update(&scene);
     target.update(&scene);
     BOOST_TEST(stages == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
@@ -3737,7 +3998,6 @@ BOOST_AUTO_TEST_CASE(entity_animation_completion_stops_or_replaces_before_countd
         [&](VirtualMachine*) {
             ++completions;
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == animatedEntity);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntities().empty());
             BOOST_TEST(animatedEntity->getAnimation() == &original);
             checkSprite(*animatedEntity, third);
             if (replaceOnCompletion) {
@@ -3964,6 +4224,7 @@ BOOST_AUTO_TEST_CASE(entity_storage_runs_source_defaults_and_private_constructor
     const auto compiled = compiler->compileFunctions(&context);
     const auto error = context.getFirstError();
     BOOST_REQUIRE_MESSAGE(compiled, (error.has_value() ? error->message : "Entity source did not compile"));
+    bindGameEntityMembers(sourceRuntime);
     bindGameSceneMembers(sourceRuntime);
     sourceRuntime.initializeScripts();
     Scene scene(game.get(), 1);
@@ -4161,12 +4422,18 @@ BOOST_AUTO_TEST_CASE(entity_pause_and_speed_share_source_native_and_legacy_stora
     BOOST_REQUIRE(interpreter.execute("this.paused = true", context));
     BOOST_TEST(second.isPaused());
     BOOST_TEST(!first.isPaused());
-    game->getCurrentContext()->addOtherEntity(&first);
-    game->getCurrentContext()->addOtherEntity(&second);
-    BOOST_REQUIRE(interpreter.execute("other.paused = true", context));
+    const auto pauseArray = compile(
+        "pauseArray",
+        "params other:Entity[]\nfor entity in other\nentity.paused = true\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, pauseArray, {&first, &second});
     BOOST_TEST(alias.getPaused(caller));
     BOOST_TEST(second.isPaused());
-    BOOST_REQUIRE(interpreter.execute("other.paused = false", context));
+    const auto unpauseArray = compile(
+        "unpauseArray",
+        "params other:Entity[]\nfor entity in other\nentity.paused = false\nend"
+    );
+    executeEntityArrayFunction(*virtualMachine, unpauseArray, {&first, &second});
     BOOST_TEST(!first.isPaused());
     BOOST_TEST(!second.isPaused());
     BOOST_TEST(game->getCurrentContext()->getThisEntity() == &second);
@@ -4319,7 +4586,6 @@ assert this.destination.y == 9.0
     Entity target(scene, game->getEntityVariables(), 1, 0.0f, 0.0f, 0);
     Entity ambient(otherScene, game->getEntityVariables(), 2, 20.0f, 30.0f, 0);
     game->getCurrentContext()->reset(&otherScene, &ambient);
-    game->getCurrentContext()->addOtherEntity(&ambient);
     VirtualMachine caller(&runtime);
     const Interpreter interpreter(caller);
     const auto callbackResult = interpreter.runFunction(arrivalId, {});
@@ -4372,7 +4638,6 @@ assert this.destination.y == 9.0
             BOOST_TEST(ambient.getDestination().getY() == 0.0f);
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == &ambient);
             BOOST_TEST(game->getCurrentContext()->getScene() == &otherScene);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntityCount() == 1U);
             BOOST_TEST(!entryExecuted);
         }
     }
@@ -4418,7 +4683,6 @@ BOOST_AUTO_TEST_CASE(entity_array_movement_evaluates_arguments_once_and_shares_a
             BOOST_REQUIRE(entity != nullptr);
             arrivedEntities.push_back(entity->getId());
             BOOST_TEST(active->getIntegerParameter(1) == entity->getId());
-            BOOST_TEST(game->getCurrentContext()->getOtherEntityCount() == 0U);
         },
         {
             defParameter("serial", runtime.getIntegerType(), ""),
@@ -4470,7 +4734,7 @@ moveSelected targets (1.0 + (movementArgument 1)) (movementArgument 2) (movement
     targetValues.setObjectValue(targets.get());
     RuntimeValue emptyTargetValues;
     emptyTargetValues.setObjectValue(emptyTargets.get());
-    game->executeFunction(broadcast, &scene, &receiver, selected, {targetValues});
+    game->executeFunction(broadcast, &scene, &receiver, {targetValues});
     BOOST_TEST(evaluations == std::vector<NomadInteger>({3, 2, 1}), boost::test_tools::per_element());
     BOOST_TEST(factories == 1);
     BOOST_TEST(arrivalSerials.empty());
@@ -4490,7 +4754,6 @@ moveSelected targets (1.0 + (movementArgument 1)) (movementArgument 2) (movement
         broadcast,
         &scene,
         &receiver,
-        std::vector<Entity*>{},
         {emptyTargetValues}
     );
     BOOST_TEST(evaluations == std::vector<NomadInteger>({3, 2, 1, 3, 2, 1}), boost::test_tools::per_element());
@@ -4503,12 +4766,11 @@ moveSelected targets (1.0 + (movementArgument 1)) (movementArgument 2) (movement
     BOOST_TEST(arrivedEntities == std::vector<NomadId>({first.getId(), second.getId()}),
         boost::test_tools::per_element());
     evaluations.clear();
-    game->executeFunction(noCallback, &scene, &receiver, selected, {targetValues});
+    game->executeFunction(noCallback, &scene, &receiver, {targetValues});
     game->executeFunction(
         noCallback,
         &scene,
         &receiver,
-        std::vector<Entity*>{},
         {emptyTargetValues}
     );
     BOOST_TEST(evaluations == std::vector<NomadInteger>({3, 2, 1, 3, 2, 1}), boost::test_tools::per_element());
@@ -4977,7 +5239,6 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_selected_receiver_capture
             BOOST_TEST(active == virtualMachine.get());
             BOOST_TEST(game->getCurrentContext()->getThisEntity() == arrivingEntity);
             BOOST_TEST(game->getCurrentContext()->getScene() == arrivingScene);
-            BOOST_TEST(game->getCurrentContext()->getOtherEntityCount() == 0U);
             const generated::game::Entity alias(*active, arrivingEntity->getEntityObject());
             BOOST_TEST(!alias.getMovingToDestination(*active));
             if (stage == 1) {
@@ -5037,7 +5298,6 @@ BOOST_AUTO_TEST_CASE(entity_arrival_rearming_preserves_selected_receiver_capture
     }
 
     game->getCurrentContext()->reset(&otherScene, &other);
-    game->getCurrentContext()->addOtherEntity(&owner);
     target.update(&scene);
     BOOST_TEST(stages == std::vector<NomadInteger>({1}), boost::test_tools::per_element());
     BOOST_TEST(owner.getOpacity() == 0.5f);
@@ -5280,6 +5540,7 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
         BOOST_TEST_CONTEXT(expected) {
             const auto declarationRuntimeOwner = Runtime::create();
             auto& declarationRuntime = *declarationRuntimeOwner;
+            generated::game::registerFontType<FontObject>(declarationRuntime);
             auto compiler = declarationRuntime.createCompiler();
             configureSystemCompiler(*compiler);
             CompilerContext context(compiler.get());
@@ -5296,9 +5557,15 @@ BOOST_AUTO_TEST_CASE(entity_source_rejects_missing_or_incompatible_geometry_decl
             BOOST_TEST(!compiler->compileFunctions(&context));
             const auto error = context.getFirstError();
             BOOST_REQUIRE(error.has_value());
-            BOOST_TEST_CONTEXT(error->message) {
-                BOOST_TEST(error->message.find(expected) != NomadString::npos);
+            NomadString diagnosticMessages;
+            for (const auto& diagnostic : context.getDiagnostics()) {
+                diagnosticMessages += diagnostic.message + "\n";
             }
+
+            BOOST_CHECK_MESSAGE(
+                diagnosticMessages.find(expected) != NomadString::npos,
+                diagnosticMessages
+            );
         }
     }
 }
@@ -5567,7 +5834,7 @@ BOOST_AUTO_TEST_CASE(native_entity_object_fields_share_storage_and_keep_instance
     BOOST_TEST(first->getX() == 7.0f);
     BOOST_TEST(second->getX() == 11.0f);
     BOOST_TEST(runtime.getDynamicVariableId("this.x").isValid());
-    BOOST_TEST(runtime.getDynamicVariableId("other.x").isValid());
+    BOOST_TEST(runtime.getDynamicVariableId("other.x").isInvalid());
     BOOST_TEST(!interpreter.execute("new Entity 1 0.0 0.0", context));
     BOOST_TEST(context.hasError());
 }

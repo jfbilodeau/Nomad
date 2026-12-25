@@ -9,6 +9,256 @@ namespace nomad::generated::game {
 
 void bindForeignImplementations(nomad::Runtime& runtime) {
     {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getLayer(*machine, receiver);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setLayer(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getSpriteHeight(*machine, receiver);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getSpriteName(*machine, receiver);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setSpriteName(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getSpriteWidth(*machine, receiver);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(4).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getText(*machine, receiver);
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(4).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setText(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(5).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextColor(*machine, receiver);
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(5).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextColor(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(6).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextFont(*machine, receiver);
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(6).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valueArgument = ::nomad::generated::game::Font(
+                *machine,
+                valueArgumentValue.getValue().getObjectValue()
+            );
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextFont(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(7).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextHeight(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(7).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextHeight(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(8).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextLineSpacing(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(8).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextLineSpacing(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(9).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextWidth(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(9).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextWidth(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(10).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextX(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(10).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextX(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(11).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const Entity receiver(*machine, machine->getThis());
+            auto returnValue = EntityForeignImplementation::getTextY(*machine, receiver);
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    {
+        const auto& adapter = EntityForeignBindings::bind(runtime);
+        const auto id = adapter.getPropertyBinding(11).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable](nomad::VirtualMachine* machine) {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            const Entity receiver(*machine, machine->getThis());
+            EntityForeignImplementation::setTextY(*machine, receiver, valueArgument);
+        });
+    }
+
+    {
         const auto& adapter = SceneForeignBindings::bind(runtime);
         const auto id = adapter.getMethodBinding(0).id;
         const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());

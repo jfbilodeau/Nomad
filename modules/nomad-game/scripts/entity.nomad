@@ -51,9 +51,6 @@ open class Entity
     ## The text displayed by this entity.
     foreign prop text:string set
 
-    ## The point of the text anchored at this entity's text position.
-    foreign prop textAlignment:alignment set
-
     ## The packed RGBA color used to draw the text.
     foreign prop textColor:int set
 
@@ -300,22 +297,20 @@ open class Entity
         return Entity.OnEndCollision.empty
     end
 
-    private fun notifyBeginCollision other:Entity[]
-        callback = this.onBeginCollisionCallback
+    private fun notifyBeginCollision other:Entity[] callback:Entity.OnBeginCollision
         if !(Entity.OnBeginCollision.isEmpty callback)
             callback.invoke this other
         end
     end
 
-    private fun notifyEndCollision other:Entity[]
-        callback = this.onEndCollisionCallback
+    private fun notifyEndCollision other:Entity[] callback:Entity.OnEndCollision
         if !(Entity.OnEndCollision.isEmpty callback)
             callback.invoke this other
         end
     end
 
     private fun triggerBeginCollision other:Entity[] mask:int
-        this.notifyBeginCollision other
+        this.notifyBeginCollision other this.onBeginCollisionCallback
         masks = this.beginCollisionMasks
         handlers = this.beginCollisionHandlers
         for index in range 0 masks.count
@@ -327,7 +322,7 @@ open class Entity
     end
 
     private fun triggerEndCollision other:Entity[] mask:int
-        this.notifyEndCollision other
+        this.notifyEndCollision other this.onEndCollisionCallback
         masks = this.endCollisionMasks
         handlers = this.endCollisionHandlers
         for index in range 0 masks.count

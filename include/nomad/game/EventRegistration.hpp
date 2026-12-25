@@ -15,10 +15,6 @@ enum class SystemEvent
 {
     PostUpdate = 1,
     Render,
-    BeginCollision,
-    EndCollision,
-    BeginCollisionWith,
-    EndCollisionWith,
     EnterCamera,
     ExitCamera,
 };
@@ -26,7 +22,6 @@ enum class SystemEvent
 struct EventRegistration {
     SystemEvent eventId;
     ClosureRef closure;
-    NomadInteger mask;
 };
 
 class EventRegistrationManager {
@@ -37,15 +32,9 @@ public:
 
     void registerSystemEvent(SystemEvent event, ClosureRef closure);
     void unregisterSystemEvent(SystemEvent event);
-    void unregisterMaskEvent(SystemEvent event, NomadInteger mask);
-    void registerMaskEvent(SystemEvent event, ClosureRef closure, NomadInteger mask);
 
     [[nodiscard]]
     ClosureRef getClosureForSystemEvent(SystemEvent event) const;
-    [[nodiscard]]
-    ClosureRef getClosureForMaskEvent(SystemEvent event, NomadInteger mask) const;
-
-    void enumerateRegistrations(const std::function<void(const EventRegistration&)>& callback) const;
 
 private:
     std::vector<EventRegistration> m_registrations;

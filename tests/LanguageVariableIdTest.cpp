@@ -210,7 +210,7 @@ BOOST_AUTO_TEST_CASE(variable_map_ids_are_owner_local_and_stable)
     BOOST_TEST(values.getVariableType(id) == runtime.getIntegerType());
 }
 
-BOOST_AUTO_TEST_CASE(context_iteration_and_entity_mirrors_use_typed_local_ids)
+BOOST_AUTO_TEST_CASE(context_iteration_and_entity_variables_use_typed_local_ids)
 {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
@@ -223,22 +223,20 @@ BOOST_AUTO_TEST_CASE(context_iteration_and_entity_mirrors_use_typed_local_ids)
     BOOST_TEST(context.getNextVariableId(second) == VariableId::INVALID);
 
     ThisEntityVariableContext thisContext(nullptr);
-    OtherEntityVariableContext otherContext(&thisContext);
     const auto health = thisContext.registerVariable("this.health", runtime.getIntegerType());
-    const auto mana = otherContext.registerVariable("other.mana", runtime.getFloatType());
+    const auto mana = thisContext.registerVariable("this.mana", runtime.getFloatType());
     BOOST_REQUIRE(health.isValid());
     BOOST_REQUIRE(mana.isValid());
     BOOST_TEST(health != mana);
-    BOOST_TEST(otherContext.getVariableId("other.health") == health);
+    BOOST_TEST(thisContext.getVariableId("this.health") == health);
     BOOST_TEST(thisContext.getVariableId("this.mana") == mana);
     BOOST_TEST(thisContext.getVariableCount() == 2U);
-    BOOST_TEST(otherContext.getVariableCount() == 2U);
     BOOST_TEST(thisContext.getFirstVariableId() == health);
-    BOOST_TEST(otherContext.getNextVariableId(health) == mana);
-    BOOST_TEST(otherContext.getNextVariableId(mana) == VariableId::INVALID);
+    BOOST_TEST(thisContext.getNextVariableId(health) == mana);
+    BOOST_TEST(thisContext.getNextVariableId(mana) == VariableId::INVALID);
     thisContext.setWritten(health, true);
-    otherContext.setRead(mana, true);
-    BOOST_TEST(otherContext.isWritten(health));
+    thisContext.setRead(mana, true);
+    BOOST_TEST(thisContext.isWritten(health));
     BOOST_TEST(thisContext.isRead(mana));
 }
 

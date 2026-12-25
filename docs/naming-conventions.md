@@ -1,6 +1,6 @@
 # Nomad Naming Conventions
 
-The following are naming conventions in Nomad:
+The following are the proposed naming conventions in Nomad:
 
 - Primitive types such as `string`, `int`, `float`, and `bool` are lowercase.
 - Type names, including classes, structs, events, and messages, use PascalCase.

@@ -9007,7 +9007,7 @@ Next: review this cleanup, then retire redundant dynamic-variable façades.
 Remaining Entity API gaps, custom contexts, script-entry qualification, and
 dot-token parsing require their own bounded decisions and implementation.
 
-##### Approved increment: explicit collision arrays and complete other retirement
+##### Completed increment: explicit collision arrays and complete other retirement
 
 The user approved removing the other variable context and dynamic variables,
 using ordinary Entity[] arguments, messages, and Nomad code wherever possible.
@@ -9021,6 +9021,9 @@ absent Entity counterpart is an empty array.
   physics boundary and genuine engine/resource operations.
 - Add the missing direct Entity layer, text, and sprite properties by forwarding
   existing native setters/getters. Implement movement queries in Nomad.
+  The user deferred typed textAlignment when source enums could not represent
+  its existing nonsequential native values. Keep alignment and
+  this.text.alignment unchanged rather than add enum syntax or alter values.
 - Remove all 44 other dynamic registrations, the 21 flat other functions, the
   OtherEntityVariableContext and mirrored variable map, and ambient selected-
   entity-list plumbing in game execution and debugging.
@@ -9032,8 +9035,36 @@ absent Entity counterpart is an empty array.
   rendering/physics effects, and host VM ownership. Regenerate bindings/grammar
   and validate the zero-other-context/API result before stopping for review.
 
-The game-callback CTest baseline passed on clean revision e3b8880c before any
-edit or explicit build. Implementation and validation are in progress.
+Validation:
+
+- The game-callback CTest baseline passed on clean revision e3b8880c before any
+  edit or explicit build.
+- Workspace builds passed for tests, compiler, CLI, runtime, and LSP.
+- The initial focused pass succeeded in eight cases. After correcting a new
+  test's unsupported string concatenation, seven focused cases passed with
+  560 assertions, including collision snapshots, mask replacement, receiver
+  removal, direct layer/text/sprite members, Font ownership, and zero other APIs.
+- Storage fixtures now bind the required Entity member implementations; the
+  geometry-error fixture includes the Font native type dependency and checks
+  the required error content across the complete diagnostic set.
+- Seven affected CTests passed: game state, game storage, game callbacks,
+  remaining tests, bindings, compiler exports, and packaged graphical smoke.
+- The regular Nomad runtime passed 149 cases / 668 expectations. The real
+  consumer check passed, with 10 cases / 594 expectations in each assertion mode.
+- Retained bindings are current and exported editor grammar is regenerated.
+- A final serial live API export confirms no other functions, dynamics, or
+  ambient context remain. The remaining legacy registrations are this-only:
+  17 flat native functions and 44 dynamic variables (43 dotted plus bare this).
+- An earlier inventory export ran during CMake staging and saw temporarily
+  missing SDK files; the final serial export passed without changing SDK paths.
+- Strict documentation validation remains blocked by the previously reported
+  sandbox Python denial. No manual gameplay, commit, or push was performed.
+  Unrelated naming-guide changes were preserved.
+
+Next: review this increment, then retire redundant this dynamic-variable
+facades and agree the remaining this/scene custom-context and dotted-name
+language migration separately. Typed text alignment remains deferred; no enum,
+lexer, parser, VM, or unrelated callback-family changes were introduced.
 
 ##### Pending migration follow-ups
 

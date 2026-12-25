@@ -149,8 +149,7 @@ public:
     ExecutionContextGuard(Game* game, Scene* scene, Entity* entity):
         m_context(game->getCurrentContext()),
         m_scene(m_context->getScene()),
-        m_entity(m_context->getThisEntity()),
-        m_otherEntities(m_context->getOtherEntities())
+        m_entity(m_context->getThisEntity())
     {
         m_context->reset(scene, entity);
     }
@@ -160,14 +159,12 @@ public:
 
     ~ExecutionContextGuard() {
         m_context->reset(m_scene, m_entity);
-        m_context->setOtherEntities(m_otherEntities);
     }
 
 private:
     GameExecutionContext* m_context;
     Scene* m_scene;
     Entity* m_entity;
-    std::vector<Entity*> m_otherEntities;
 };
 
 // Inspecting dynamic variables re-runs their getters every frame. Getters that
@@ -1130,8 +1127,7 @@ void DebugConsole::collectContextVariableRows(std::vector<VariableRow>& rows) co
         switch (m_selectionKind) {
         case SelectionKind::Game:
             if (contextName == SCENE_VARIABLE_CONTEXT ||
-                contextName == THIS_ENTITY_VARIABLE_CONTEXT ||
-                contextName == OTHER_ENTITY_VARIABLE_CONTEXT) {
+                contextName == THIS_ENTITY_VARIABLE_CONTEXT) {
                 continue;
             }
             break;
@@ -1206,11 +1202,10 @@ void DebugConsole::collectDynamicVariableRows(std::vector<VariableRow>& rows) co
         const auto name = runtime->getDynamicVariableName(variableId);
         const auto isSceneVariable = name.rfind("scene.", 0) == 0 || name.rfind("select.", 0) == 0;
         const auto isEntityVariable = name.rfind("this", 0) == 0;
-        const auto isOtherVariable = name.rfind("other", 0) == 0;
 
         switch (m_selectionKind) {
         case SelectionKind::Game:
-            if (isSceneVariable || isEntityVariable || isOtherVariable) {
+            if (isSceneVariable || isEntityVariable) {
                 continue;
             }
             break;

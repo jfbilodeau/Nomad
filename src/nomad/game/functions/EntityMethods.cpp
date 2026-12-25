@@ -72,20 +72,11 @@ void bindGameEntityMembers(Runtime& runtime) {
     }, [](VirtualMachine* machine) {
         machine->getThisAs<EntityObject>()->getEntity().setText(machine->getStringParameter(0)->getString());
     });
-    bindProperty("textAlignment", [](VirtualMachine* machine) {
-        machine->setIntegerResult(static_cast<NomadInteger>(
-            machine->getThisAs<EntityObject>()->getEntity().getTextAlignment()
-        ));
-    }, [](VirtualMachine* machine) {
-        machine->getThisAs<EntityObject>()->getEntity().setTextAlignment(
-            static_cast<Alignment>(machine->getIntegerParameter(0))
-        );
-    });
     bindProperty("textColor", [](VirtualMachine* machine) {
         machine->setIntegerResult(machine->getThisAs<EntityObject>()->getEntity().getTextColor().rgba);
     }, [](VirtualMachine* machine) {
         machine->getThisAs<EntityObject>()->getEntity().setTextColor(
-            Color{Rgba{machine->getIntegerParameter(0)}}
+            Color{static_cast<Rgba>(machine->getIntegerParameter(0))}
         );
     });
     bindProperty("textFont", [](VirtualMachine* machine) {

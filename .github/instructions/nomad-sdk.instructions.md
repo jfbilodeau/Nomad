@@ -49,6 +49,11 @@ build steps to a script-only application change.
   Movement, playback, body setup, tracked velocity, and sprite-anchor actions
   use typed Entity members, not ambient `this.*`/`other.*` function names.
   A typed Entity `this` in class methods and messages uses ordinary member calls.
+  There is no ambient `other` context, dynamic variable, or function family.
+  Use explicit Entity references and Entity[] loops. Collision handlers use
+  `Entity.OnBeginCollision`/`Entity.OnEndCollision` with `other:Entity[]`.
+  Entity layer, text, selected-sprite information, and movement queries are
+  available directly on the receiver. Text alignment remains a separate legacy API.
   Use explicit references, a message's `this`, or captures to access instances.
   Do not emit `game.entity`, `game.scene`, or hub-qualified Entity/Scene types.
 - Game entry functions take no arguments and return `void`; `game.entry`

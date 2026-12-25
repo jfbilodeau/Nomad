@@ -27,7 +27,7 @@ void Scene::update(Game* game) {
         const auto updateReceiver = m_sceneObject;
         RuntimeValue receiver;
         receiver.setObjectValue(updateReceiver.get());
-        game->executeFunction(closure.get(), this, nullptr, {}, {receiver});
+        game->executeFunction(closure.get(), this, nullptr, {receiver});
         (void)updateReceiver->getScene();
     }
 
@@ -73,7 +73,7 @@ void Scene::update(Game* game) {
         const auto updateReceiver = m_sceneObject;
         RuntimeValue receiver;
         receiver.setObjectValue(updateReceiver.get());
-        game->executeFunction(postUpdateClosure.get(), this, nullptr, {}, {receiver});
+        game->executeFunction(postUpdateClosure.get(), this, nullptr, {receiver});
         (void)updateReceiver->getScene();
     }
 
@@ -276,13 +276,13 @@ void Scene::updatePhysics() {
                 const auto closureA = entityA != nullptr ? entityA->getOnBeginCollision() : ClosureRef{};
                 const auto closureB = entityB != nullptr ? entityB->getOnBeginCollision() : ClosureRef{};
                 if (closureA != nullptr && entityB != nullptr) {
-                    m_game->executeFunction(closureA.get(), this, entityA, {entityB});
+                    entityA->notifyBeginCollision(entityB, closureA);
                 }
 
                 entityA = getEntityByPhysicsBodyId(bodyIdA);
                 entityB = getEntityByPhysicsBodyId(bodyIdB);
                 if (closureB != nullptr && entityA != nullptr && entityB != nullptr) {
-                    m_game->executeFunction(closureB.get(), this, entityB, {entityA});
+                    entityB->notifyBeginCollision(entityA, closureB);
                 }
 
                 break;
@@ -300,21 +300,13 @@ void Scene::updatePhysics() {
                 const auto closureA = entityA != nullptr ? entityA->getOnEndCollision() : ClosureRef{};
                 const auto closureB = entityB != nullptr ? entityB->getOnEndCollision() : ClosureRef{};
                 if (closureA != nullptr) {
-                    if (entityB != nullptr) {
-                        m_game->executeFunction(closureA.get(), this, entityA, {entityB});
-                    } else {
-                        m_game->executeFunction(closureA.get(), this, entityA);
-                    }
+                    entityA->notifyEndCollision(entityB, closureA);
                 }
 
                 entityA = getEntityByPhysicsBodyId(bodyIdA);
                 entityB = getEntityByPhysicsBodyId(bodyIdB);
                 if (closureB != nullptr && entityB != nullptr) {
-                    if (entityA != nullptr) {
-                        m_game->executeFunction(closureB.get(), this, entityB, {entityA});
-                    } else {
-                        m_game->executeFunction(closureB.get(), this, entityB);
-                    }
+                    entityB->notifyEndCollision(entityA, closureB);
                 }
 
                 break;

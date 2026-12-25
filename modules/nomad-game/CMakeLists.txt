@@ -62,7 +62,6 @@ add_library(nomad-game SHARED
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/EntityMethods.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/GameFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/InputFunctions.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/game/functions/OtherEntityFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/SceneMethods.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/ThisEntityFunctions.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/functions/WindowFunctions.cpp
@@ -89,7 +88,6 @@ add_library(nomad-game SHARED
 
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/_EntityFontDynamicVariables.inl
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/InputDynamicVariables.cpp
-    ${NOMAD_SOURCE_DIR}/nomad/game/variables/OtherDynamicVariables.cpp
     ${NOMAD_SOURCE_DIR}/nomad/game/variables/ThisDynamicVariables.cpp
 )
 nomad_configure_library_target(nomad-game)

@@ -52,7 +52,9 @@ class Sprite;
 class AudioCompletion;
 class Entity_OnAnimationEnd;
 class Entity_OnArrival;
+class Entity_OnBeginCollision;
 class Entity_OnCreation;
+class Entity_OnEndCollision;
 class Entity_OnUpdate;
 class PhysicsCollisionHandler;
 class Scene_OnCreation;
@@ -393,6 +395,20 @@ public:
         nomad::VirtualMachine& machine,
         const nomad::NomadString& valueArgument
     );
+    [[nodiscard]] nomad::Array1dObjectRef getBeginCollisionHandlers(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBeginCollisionHandlers(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getBeginCollisionMasks(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setBeginCollisionMasks(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
     [[nodiscard]] nomad::NomadFloat getBodyHeightValue(
         nomad::VirtualMachine& machine
     ) const;
@@ -463,6 +479,20 @@ public:
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PointF& valueArgument
     );
+    [[nodiscard]] nomad::Array1dObjectRef getEndCollisionHandlers(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setEndCollisionHandlers(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
+    [[nodiscard]] nomad::Array1dObjectRef getEndCollisionMasks(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setEndCollisionMasks(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& valueArgument
+    );
     [[nodiscard]] nomad::NomadInteger getId(
         nomad::VirtualMachine& machine
     ) const;
@@ -504,6 +534,20 @@ public:
     void setOnArriveAtDestination(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Entity_OnArrival& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Entity_OnBeginCollision getOnBeginCollisionCallback(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnBeginCollisionCallback(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity_OnBeginCollision& valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Entity_OnEndCollision getOnEndCollisionCallback(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setOnEndCollisionCallback(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity_OnEndCollision& valueArgument
     );
     [[nodiscard]] ::nomad::generated::game::Entity_OnUpdate getOnUpdateCallback(
         nomad::VirtualMachine& machine
@@ -645,10 +689,92 @@ public:
     [[nodiscard]] nomad::NomadFloat getBodyWidth(
         nomad::VirtualMachine& machine
     ) const;
+    [[nodiscard]] nomad::NomadFloat getDistanceMoved(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadBoolean getHasMoved(
+        nomad::VirtualMachine& machine
+    ) const;
     [[nodiscard]] nomad::NomadFloat getHeight(
         nomad::VirtualMachine& machine
     ) const;
     void setHeight(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getLayer(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setLayer(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getSpriteHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadString getSpriteName(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setSpriteName(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getSpriteWidth(
+        nomad::VirtualMachine& machine
+    ) const;
+    [[nodiscard]] nomad::NomadString getText(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setText(
+        nomad::VirtualMachine& machine,
+        const nomad::NomadString& valueArgument
+    );
+    [[nodiscard]] nomad::NomadInteger getTextColor(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextColor(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger valueArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Font getTextFont(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextFont(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Font& valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getTextHeight(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextHeight(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getTextLineSpacing(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextLineSpacing(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getTextWidth(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextWidth(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getTextX(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextX(
+        nomad::VirtualMachine& machine,
+        nomad::NomadFloat valueArgument
+    );
+    [[nodiscard]] nomad::NomadFloat getTextY(
+        nomad::VirtualMachine& machine
+    ) const;
+    void setTextY(
         nomad::VirtualMachine& machine,
         nomad::NomadFloat valueArgument
     );
@@ -684,6 +810,14 @@ public:
         nomad::VirtualMachine& machine,
         nomad::NomadFloat framesPerSecondArgument
     );
+    [[nodiscard]] ::nomad::generated::game::Entity_OnBeginCollision invokeFindBeginCollisionHandler(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger maskArgument
+    );
+    [[nodiscard]] ::nomad::generated::game::Entity_OnEndCollision invokeFindEndCollisionHandler(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger maskArgument
+    );
     void invokeMove(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::PointF& velocityArgument
@@ -716,6 +850,34 @@ public:
         nomad::NomadFloat yArgument,
         nomad::NomadFloat speedArgument,
         const ::nomad::generated::game::Entity_OnArrival& onArriveAtDestinationArgument
+    );
+    void invokeNotifyBeginCollision(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& otherArgument,
+        const ::nomad::generated::game::Entity_OnBeginCollision& callbackArgument
+    );
+    void invokeNotifyEndCollision(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& otherArgument,
+        const ::nomad::generated::game::Entity_OnEndCollision& callbackArgument
+    );
+    void invokeOnBeginCollision(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity_OnBeginCollision& callbackArgument
+    );
+    void invokeOnBeginCollisionWith(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger maskArgument,
+        const ::nomad::generated::game::Entity_OnBeginCollision& callbackArgument
+    );
+    void invokeOnEndCollision(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity_OnEndCollision& callbackArgument
+    );
+    void invokeOnEndCollisionWith(
+        nomad::VirtualMachine& machine,
+        nomad::NomadInteger maskArgument,
+        const ::nomad::generated::game::Entity_OnEndCollision& callbackArgument
     );
     void invokeOnUpdate(
         nomad::VirtualMachine& machine,
@@ -784,6 +946,16 @@ public:
     );
     void invokeStopMoving(
         nomad::VirtualMachine& machine
+    );
+    void invokeTriggerBeginCollision(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& otherArgument,
+        nomad::NomadInteger maskArgument
+    );
+    void invokeTriggerEndCollision(
+        nomad::VirtualMachine& machine,
+        const nomad::Array1dObjectRef& otherArgument,
+        nomad::NomadInteger maskArgument
     );
     void invokeUnpause(
         nomad::VirtualMachine& machine
@@ -1805,6 +1977,28 @@ public:
     ) const;
 };
 
+class Entity_OnBeginCollision final : public nomad::CallbackTypeWrapper {
+public:
+    explicit Entity_OnBeginCollision(
+        nomad::VirtualMachine& machine
+    );
+    Entity_OnBeginCollision(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    Entity_OnBeginCollision(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity& instanceArgument,
+        const nomad::Array1dObjectRef& otherArgument
+    ) const;
+};
+
 class Entity_OnCreation final : public nomad::CallbackTypeWrapper {
 public:
     explicit Entity_OnCreation(
@@ -1823,6 +2017,28 @@ public:
     void invoke(
         nomad::VirtualMachine& machine,
         const ::nomad::generated::game::Entity& instanceArgument
+    ) const;
+};
+
+class Entity_OnEndCollision final : public nomad::CallbackTypeWrapper {
+public:
+    explicit Entity_OnEndCollision(
+        nomad::VirtualMachine& machine
+    );
+    Entity_OnEndCollision(
+        nomad::VirtualMachine& machine,
+        nomad::ClosureRef closure
+    );
+    Entity_OnEndCollision(
+        nomad::VirtualMachine& machine,
+        const nomad::InterpreterValue& value
+    );
+    [[nodiscard]] static nomad::TypeReference typeReference();
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+    void invoke(
+        nomad::VirtualMachine& machine,
+        const ::nomad::generated::game::Entity& instanceArgument,
+        const nomad::Array1dObjectRef& otherArgument
     ) const;
 };
 
@@ -2162,6 +2378,372 @@ void bindAudioMembers(nomad::Runtime& runtime) {
     }
 
 }
+
+class EntityForeignBindings final {
+public:
+    [[nodiscard]] static const nomad::TypeAdapter& bind(nomad::Runtime& runtime);
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetLayer(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
+    static void bindSetLayer(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(0).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetSpriteHeight(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(1).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&>
+    static void bindGetSpriteName(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&>
+    static void bindSetSpriteName(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(2).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetSpriteWidth(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(3).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadString, Receiver&>
+    static void bindGetText(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(4).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setStringResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const nomad::NomadString&>
+    static void bindSetText(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(4).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto& valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadString>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadInteger, Receiver&>
+    static void bindGetTextColor(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(5).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setIntegerResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadInteger>
+    static void bindSetTextColor(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(5).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadInteger>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, ::nomad::generated::game::Font, Receiver&>
+    static void bindGetTextFont(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(6).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            const auto value = returnValue.toValue(*machine);
+            nomad::binding::requireForeignResult(value, *callable->getReturnType());
+            nomad::RuntimeValue result;
+            callable->getReturnType()->copyValue(&value.getValue(), &result);
+            machine->setResult(result);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, const ::nomad::generated::game::Font&>
+    static void bindSetTextFont(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(6).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const nomad::InterpreterValue valueArgumentValue(callable->getParameters()[0].type, machine->getParameter(callable->getParameterOffset(0)));
+            auto valueArgument = ::nomad::generated::game::Font(
+                *machine,
+                valueArgumentValue.getValue().getObjectValue()
+            );
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
+    static void bindGetTextHeight(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(7).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
+    static void bindSetTextHeight(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(7).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
+    static void bindGetTextLineSpacing(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(8).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
+    static void bindSetTextLineSpacing(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(8).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
+    static void bindGetTextWidth(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(9).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
+    static void bindSetTextWidth(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(9).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
+    static void bindGetTextX(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(10).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
+    static void bindSetTextX(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(10).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, nomad::NomadFloat, Receiver&>
+    static void bindGetTextY(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(11).getterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            auto returnValue = std::invoke(function, *machine->getThisAs<Receiver>());
+            machine->setFloatResult(returnValue);
+        });
+    }
+
+    template<nomad::binding::ForeignReceiver Receiver, typename Function>
+        requires nomad::binding::ForeignCallback<Function, void, Receiver&, nomad::NomadFloat>
+    static void bindSetTextY(
+        nomad::Runtime& runtime,
+        Function function
+    ) {
+        nomad::binding::requireForeignCallback(function);
+        const auto& adapter = bind(runtime);
+        const auto id = adapter.getPropertyBinding(11).setterId;
+        const auto* callable = &nomad::binding::requireForeignMethod(runtime, id, adapter.getType());
+        runtime.bindNativeMethod(id, [callable, function = std::move(function)](nomad::VirtualMachine* machine) mutable {
+            const auto valueArgument = nomad::detail::readTypedNativeArgument<nomad::NomadFloat>(machine, callable->getParameterOffset(0));
+            std::invoke(function, *machine->getThisAs<Receiver>(), valueArgument);
+        });
+    }
+
+};
 
 class FontForeignBindings final {
 public:
@@ -4508,6 +5090,108 @@ void bindGame_musicHubMembers(nomad::Runtime& runtime) {
 
 }
 
+class EntityForeignImplementation final {
+public:
+    static nomad::NomadInteger getLayer(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setLayer(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadInteger valueArgument
+    );
+    static nomad::NomadInteger getSpriteHeight(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static nomad::NomadString getSpriteName(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setSpriteName(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        const nomad::NomadString& valueArgument
+    );
+    static nomad::NomadInteger getSpriteWidth(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static nomad::NomadString getText(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setText(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        const nomad::NomadString& valueArgument
+    );
+    static nomad::NomadInteger getTextColor(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextColor(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadInteger valueArgument
+    );
+    static ::nomad::generated::game::Font getTextFont(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextFont(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        const ::nomad::generated::game::Font& valueArgument
+    );
+    static nomad::NomadFloat getTextHeight(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextHeight(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadFloat valueArgument
+    );
+    static nomad::NomadFloat getTextLineSpacing(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextLineSpacing(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadFloat valueArgument
+    );
+    static nomad::NomadFloat getTextWidth(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextWidth(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadFloat valueArgument
+    );
+    static nomad::NomadFloat getTextX(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextX(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadFloat valueArgument
+    );
+    static nomad::NomadFloat getTextY(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver
+    );
+    static void setTextY(
+        nomad::VirtualMachine& machine,
+        const Entity& receiver,
+        nomad::NomadFloat valueArgument
+    );
+};
+
 class SceneForeignImplementation final {
 public:
     static void invokeAddAnimatedTile(
@@ -4775,7 +5459,9 @@ struct DeferredTypes {
     const nomad::Type* audioCompletion;
     const nomad::Type* entityOnAnimationEnd;
     const nomad::Type* entityOnArrival;
+    const nomad::Type* entityOnBeginCollision;
     const nomad::Type* entityOnCreation;
+    const nomad::Type* entityOnEndCollision;
     const nomad::Type* entityOnUpdate;
     const nomad::Type* physicsCollisionHandler;
     const nomad::Type* sceneOnCreation;

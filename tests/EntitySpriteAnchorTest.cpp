@@ -84,9 +84,11 @@ BOOST_AUTO_TEST_CASE(script_setter_changes_anchor_without_moving_entity)
     BOOST_REQUIRE(interpreter.getInterpreter().execute("target.spriteX = 9.0", interpreter));
     BOOST_TEST(alias.getSpriteX(*machine) == 9.0f);
     BOOST_TEST(alias.getSpriteY(*machine) == 4.0f);
-    game->getCurrentContext()->addOtherEntity(&entity);
-    game->getCurrentContext()->addOtherEntity(&other);
-    BOOST_REQUIRE(interpreter.getInterpreter().execute("other.sprite.y = -2.0", interpreter));
+    BOOST_REQUIRE(interpreter.getInterpreter().execute("target.spriteY = -2.0", interpreter));
+    const generated::game::Entity otherAlias(*machine, other.getEntityObject());
+    const auto otherValue = otherAlias.toValue(*machine);
+    interpreter.setVariable("alternate", runtime.getTypeByName("Entity"), otherValue.getValue());
+    BOOST_REQUIRE(interpreter.getInterpreter().execute("alternate.spriteY = -2.0", interpreter));
     BOOST_TEST(alias.getSpriteY(*machine) == -2.0f);
     BOOST_TEST(other.getSpriteY() == -2.0f);
     BOOST_TEST(entity.getX() == 100.0f);

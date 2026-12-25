@@ -312,6 +312,9 @@ public:
     void setOnEndCollisionWith(NomadInteger mask, ClosureRef closure);
     [[nodiscard]] ClosureRef getOnEndCollisionWith(NomadInteger mask) const;
 
+    void notifyBeginCollision(Entity* counterpart, ClosureRef callback);
+    void notifyEndCollision(Entity* counterpart, ClosureRef callback);
+
 private: // Functions
     void setGeometryPosition(NomadFloat x, NomadFloat y);
     void setAnimationFrame(std::optional<Sprite> frame);

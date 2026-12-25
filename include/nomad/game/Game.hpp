@@ -182,13 +182,11 @@ public:
     [[nodiscard]] CallableId getFunctionId(const NomadString& functionName) const;
     [[nodiscard]] CallableId getEntityInitializerId(const NomadString& functionName) const;
     [[nodiscard]] CallableId getSceneInitializerId(const NomadString& functionName) const;
-    void executeFunction(CallableId functionId, Scene* scene, Entity* thisEntity, Entity* otherEntity = nullptr);
+    void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args = {});
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
-    void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args);
-    void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
-    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others = {}, const std::vector<RuntimeValue>& args = {});
+    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args = {});
     // The caller owns the copy placed in `returnValue` and must free it through the function's return type.
-    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
+    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
 
     [[nodiscard]] Array1dObjectRef select(
         VirtualMachine& machine,
@@ -280,8 +278,6 @@ private:
     void initFunctions();
     void initGameFontFunctions();
     void initInputFunctions();
-    void initOtherEntityFontFunctions();
-    void initOtherEntityFunctions();
     void initThisEntityFontFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
@@ -293,8 +289,6 @@ private:
     // Init dynamic variables
     void initDynamicVariables();
     void initInputDynamicVariables();
-    void initOtherDynamicVariables();
-    void initOtherFontDynamicVariables();
     void initThisDynamicVariables();
     void initThisFontDynamicVariables();
 
@@ -347,7 +341,6 @@ private:
 
     const VariableMap* m_sceneVariableMap = nullptr;
     const VariableMap* m_thisEntityVariableMap = nullptr;
-    const VariableMap* m_otherEntityVariableMap = nullptr;
 
     bool m_debugSettingsLoaded = false;
     bool m_debugConsoleVisible = false;

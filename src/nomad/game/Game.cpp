@@ -750,7 +750,7 @@ void Game::executeWindowCallback(const ClosureRef& callback, const std::vector<R
     }
 
     const auto activeCallback = callback;
-    executeFunction(activeCallback.get(), nullptr, nullptr, {}, args);
+    executeFunction(activeCallback.get(), nullptr, nullptr, args);
 }
 
 void Game::quit() {
@@ -830,14 +830,15 @@ CallableId Game::getSceneInitializerId(const NomadString& functionName) const {
     return function->getId();
 }
 
-void Game::executeFunction(const CallableId functionId, Scene *scene, Entity *thisEntity, Entity *otherEntity) {
-    m_currentContext.reset(scene, thisEntity);
+void Game::executeFunction(
+    const CallableId functionId,
+    Scene* scene,
+    Entity* entity,
+    const std::vector<RuntimeValue>& args
+) {
+    m_currentContext.reset(scene, entity);
 
-    if (otherEntity) {
-        m_currentContext.addOtherEntity(otherEntity);
-    }
-
-    getVirtualMachine().executeFunction(functionId);
+    getVirtualMachine().executeFunction(functionId, args);
 }
 
 void Game::executeFunction(
@@ -853,37 +854,9 @@ void Game::executeFunction(
 }
 
 void Game::executeFunction(
-    const CallableId functionId,
-    Scene* scene,
-    Entity* entity,
-    const std::vector<Entity*>& others,
-    const std::vector<RuntimeValue>& args
-) {
-    m_currentContext.reset(scene, entity);
-    m_currentContext.setOtherEntities(others);
-
-    getVirtualMachine().executeFunction(functionId, args);
-}
-
-void Game::executeFunction(
-    const CallableId functionId,
-    Scene* scene,
-    Entity* entity,
-    const std::vector<Entity*>& others,
-    const std::vector<RuntimeValue>& args,
-    RuntimeValue& returnValue
-) {
-    m_currentContext.reset(scene, entity);
-    m_currentContext.setOtherEntities(others);
-
-    getVirtualMachine().executeFunction(functionId, args, returnValue);
-}
-
-void Game::executeFunction(
     const Closure* closure,
     Scene* scene,
     Entity* entity,
-    const std::vector<Entity*>& others,
     const std::vector<RuntimeValue>& args
 ) {
     if (closure == nullptr) {
@@ -892,7 +865,6 @@ void Game::executeFunction(
     }
 
     m_currentContext.reset(scene, entity);
-    m_currentContext.setOtherEntities(others);
 
     getVirtualMachine().executeFunction(closure, args);
 }
@@ -901,7 +873,6 @@ void Game::executeFunction(
     const Closure* closure,
     Scene* scene,
     Entity* entity,
-    const std::vector<Entity*>& others,
     const std::vector<RuntimeValue>& args,
     RuntimeValue& returnValue
 ) {
@@ -911,81 +882,9 @@ void Game::executeFunction(
     }
 
     m_currentContext.reset(scene, entity);
-    m_currentContext.setOtherEntities(others);
 
     getVirtualMachine().executeFunction(closure, args, returnValue);
 }
-
-//
-// void Game::executeFunctionInCurrentContext(const NomadId functionId) {
-//     m_runtime->executeFunction(functionId);
-// }
-//
-// void Game::executeFunctionInCurrentContext(const NomadId functionId, RuntimeValue& returnValue) {
-//     m_runtime->executeFunction(functionId, returnValue);
-// }
-//
-// void Game::executeFunctionInNewContext(const NomadId functionId, Scene* scene, Entity* entity) {
-//     pushExecutionContext(scene, entity);
-//
-//     m_runtime->executeFunction(functionId);
-//
-//     popExecutionContext();
-// }
-//
-// void Game::executeFunctionInNewContext(const NomadId functionId, Scene* scene, Entity* entity, Entity* other) {
-//     pushExecutionContext(scene, entity, other);
-//
-//     m_runtime->executeFunction(functionId);
-//
-//     popExecutionContext();
-// }
-//
-// void Game::executeFunctionInNewContext(const NomadId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& other_entities) {
-//     pushExecutionContext(scene, entity, other_entities);
-//
-//     m_runtime->executeFunction(functionId);
-//
-//     popExecutionContext();
-// }
-//
-// void Game::executeFunctionInNewContext(const NomadId functionId, Scene* scene, Entity* entity, RuntimeValue& returnValue) {
-//     pushExecutionContext(scene, entity);
-//
-//     m_runtime->executeFunction(functionId, returnValue);
-//
-//     popExecutionContext();
-// }
-//
-// void Game::executeFunctionInContext(const NomadId functionId, GameExecutionContext* context) {
-//     const auto previousContext = m_currentContext;
-//
-//     m_currentContext = context;
-//
-//     m_runtime->executeFunction(functionId);
-//
-//     m_currentContext = previousContext;
-// }
-//
-// void Game::executeFunctionInContext(const NomadId functionId, GameExecutionContext* context, RuntimeValue& returnValue) {
-//     const auto previousContext = m_currentContext;
-//
-//     m_currentContext = context;
-//
-//     m_runtime->executeFunction(functionId, returnValue);
-//
-//     m_currentContext = previousContext;
-// }
-
-// void Game::executeFunctionByName(const NomadString& functionName, Scene* scene, Entity* entity, RuntimeValue& returnValue) {
-//     const auto function_id = getFunctionId(functionName);
-//
-//     if (function_id == NOMAD_INVALID_ID) {
-//         raiseError("Function '" + functionName + "' not found");
-//     }
-//
-//     executeFunctionInNewContext(function_id, scene, entity, returnValue);
-// }
 
 NomadId Game::createScene(
     const NomadString& sceneName,
@@ -1321,16 +1220,13 @@ void Game::registerBodyFunctions() {
 void Game::registerFontFunctions() {
     initGameFontFunctions();
     initThisEntityFontFunctions();
-    initOtherEntityFontFunctions();
     initThisFontDynamicVariables();
-    initOtherFontDynamicVariables();
 }
 
 void Game::initFunctions() {
     log::info("Initializing functions");
 
     initInputFunctions();
-    initOtherEntityFunctions();
     initThisEntityFunctions();
     initWindowFunctions();
 }
@@ -1339,31 +1235,24 @@ void Game::initDynamicVariables() {
     log::info("Initializing dynamic variables");
 
     initInputDynamicVariables();
-    initOtherDynamicVariables();
     initThisDynamicVariables();
 }
 
 void Game::initVariableContext() {
     auto sceneVariableContext = std::make_unique<SimpleVariableContext>();
     auto thisEntityVariableContext = std::make_unique<ThisEntityVariableContext>(this);
-    auto otherEntityVariableContext = std::make_unique<OtherEntityVariableContext>(thisEntityVariableContext.get());
 
     m_sceneVariableMap = sceneVariableContext->getVariableMap();
     m_thisEntityVariableMap = thisEntityVariableContext->getThisVariableMap();
-    m_otherEntityVariableMap = thisEntityVariableContext->getOtherVariableMap();
 
     const auto sceneContextId = m_runtime->registerVariableContext("scene", "scene.", std::move(sceneVariableContext));
     const auto thisEntityContextId = m_runtime->registerVariableContext(THIS_ENTITY_VARIABLE_CONTEXT, THIS_ENTITY_VARIABLE_PREFIX, std::move(thisEntityVariableContext));
-    const auto otherEntityContextId = m_runtime->registerVariableContext(OTHER_ENTITY_VARIABLE_CONTEXT, OTHER_ENTITY_VARIABLE_PREFIX, std::move(otherEntityVariableContext));
 
     if (sceneContextId.isInvalid()) {
         raiseError("Failed to register scene variable context");
     }
     if (thisEntityContextId.isInvalid()) {
         raiseError("Failed to register `this` entity variable context");
-    }
-    if (otherEntityContextId.isInvalid()) {
-        raiseError("Failed to register `other` entity variable context");
     }
 }
 
@@ -1556,7 +1445,6 @@ NomadIndex Game::loadAudio() {
 //
 //     m_currentContext = &m_contextStack[m_contextIndex];
 //     m_currentContext->reset(scene, entity);
-//     m_currentContext->addOtherEntity(other);
 // }
 //
 // void Game::pushExecutionContext(Scene* scene, Entity* entity, const std::vector<Entity*>& other_entities) {
@@ -1568,7 +1456,6 @@ NomadIndex Game::loadAudio() {
 //
 //     m_currentContext = &m_contextStack[m_contextIndex];
 //     m_currentContext->reset(scene, entity);
-//     m_currentContext->setOtherEntities(other_entities);
 // }
 //
 // void Game::popExecutionContext() {
@@ -1680,7 +1567,7 @@ bool Game::processGameEventCreateScene(const GameEventCreateScene &event) {
     sceneValue.setObjectValue(createdScene.get());
     const std::vector arguments{sceneValue};
     if (event.initClosure != nullptr) {
-        executeFunction(event.initClosure.get(), scenePtr, nullptr, {}, arguments);
+        executeFunction(event.initClosure.get(), scenePtr, nullptr, arguments);
     } else {
         log::error("No init function for scene " + toString(event.sceneId));
     }
@@ -1690,7 +1577,6 @@ bool Game::processGameEventCreateScene(const GameEventCreateScene &event) {
             event.postCreateClosure.get(),
             &createdScene->getScene(),
             nullptr,
-            {},
             arguments
         );
     }
@@ -1756,7 +1642,7 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
             // Set entity name to be the name of its init function.
             entityPtr->setName(event.initClosure->getFunction()->getQualifiedName());
 
-            executeFunction(event.initClosure.get(), scene, entityPtr, {}, arguments);
+            executeFunction(event.initClosure.get(), scene, entityPtr, arguments);
         } else {
             log::error("No init function for entity " + toString(event.entityId) + " in scene " + toString(event.sceneId));
         }
@@ -1766,7 +1652,6 @@ bool Game::processGameEventCreateEntity(const GameEventCreateEntity &event) {
                 event.postCreateClosure.get(),
                 scene,
                 &createdEntity->getEntity(),
-                {},
                 arguments
             );
         }

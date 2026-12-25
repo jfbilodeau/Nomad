@@ -11,6 +11,7 @@
 #include <nomad/game/Alignment.hpp>
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/EntityObject.hpp>
 #include <nomad/game/Game.hpp>
 #include <nomad/game/Scene.hpp>
 
@@ -106,6 +107,16 @@ BOOST_AUTO_TEST_CASE(entity_keeps_font_alive_until_cleared)
     BOOST_TEST(font->getReferenceCount() == 2U);
     releaseRef(font);
     BOOST_TEST(entity.getFont() == font);
+    BOOST_TEST(font->getReferenceCount() == 1U);
+    bindGameEntityMembers(runtime);
+    {
+        generated::game::Entity handle(machine, entity.getEntityObject());
+        const generated::game::Font reference(machine, font);
+        handle.setTextFont(machine, reference);
+        const auto readback = handle.getTextFont(machine);
+        BOOST_TEST(readback.getObject() == font);
+    }
+
     BOOST_TEST(font->getReferenceCount() == 1U);
     entity.setFont(font);
     BOOST_TEST(font->getReferenceCount() == 1U);

@@ -556,7 +556,6 @@ BOOST_AUTO_TEST_CASE(source_audio_completion_restores_context_and_skips_removed_
                 runtime.getScriptFunctionId("beginAudioCompletion"),
                 scene,
                 expectedEntity,
-                std::vector<Entity*>{},
                 std::vector<RuntimeValue>{argument}
             );
             game->getCurrentContext()->reset(nullptr, nullptr);

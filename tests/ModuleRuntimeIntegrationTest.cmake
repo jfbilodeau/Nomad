@@ -348,25 +348,25 @@ fun initializeEntity entity:Entity
     this.name = "runtime-source-name"
     select.byName "runtime-source-name"
     assert select.count == 1
-    assert other.name == "runtime-source-name"
+    assert entity.name == "runtime-source-name"
     this.animation.name = "runtime-animation"
     this.animation.variant = "walk"
     this.animation.direction = "north"
-    assert other.animation.name == "runtime-animation"
-    assert other.animation.variant == "walk"
-    assert other.animation.direction == "north"
+    assert entity.animationName == "runtime-animation"
+    assert entity.animationVariant == "walk"
+    assert entity.animationDirection == "north"
     this.animation.speed = -2
     this.animation.repeat = false
     this.animation.reverse = true
-    assert other.animation.speed == -2
-    assert other.animation.repeat == false
-    assert other.animation.reverse
+    assert entity.animationDuration == -2
+    assert entity.animationRepeat == false
+    assert entity.animationReverse
     this.mask = 1
     this.collisionMask = 2
     this.sensorMask = 4
-    assert other.mask == 1
-    assert other.collisionMask == 2
-    assert other.sensorMask == 4
+    assert entity.mask == 1
+    assert entity.collisionMask == 2
+    assert entity.sensorMask == 4
     entity.setCircleBody body.dynamic 3.0
     assert this.body.shape == 3
     assert this.radius == 3.0
@@ -378,8 +378,8 @@ fun initializeEntity entity:Entity
     entity.setNoBody
     assert this.body.shape == 1
     entity.setSpriteAnchor 12.0 8.0
-    assert other.sprite.x == 12.0
-    assert other.sprite.y == 8.0
+    assert entity.spriteX == 12.0
+    assert entity.spriteY == 8.0
     assert this.x == 1.0
     assert this.y == 2.0
     this.visible = false

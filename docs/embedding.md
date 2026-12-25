@@ -4304,13 +4304,36 @@ releases stored captures. Removing an Entity during its handler stops that updat
 with an unavailable-Entity error.
 See [Entity update callbacks](nomad-game.md#entity-update-callbacks).
 
+Collision callbacks use `Entity.OnBeginCollision` and `Entity.OnEndCollision`.
+Each receives the Entity as `this` and one explicit `Entity[]` snapshot: a
+counterpart Entity or an empty array when there is no Entity counterpart.
+Native `setOnBeginCollision`, `setOnEndCollision`, and their mask variants take
+compatible message `ClosureRef` values. Generated callers use
+`Entity_OnBeginCollision` and `Entity_OnEndCollision` wrappers. Ordinary
+receiverless delegates are not implicitly rebound.
+
+The native `triggerBeginCollision(counterpart, mask)` and
+`triggerEndCollision(counterpart, mask)` methods deliver sensor notifications.
+Handler storage, mask matching, and multi-entity actions use the source Entity
+methods. See [Collision messages](nomad-game.md#collision-messages).
+
+Game execution calls take explicit script arguments; there is no ambient
+counterpart list. `GameExecutionContext` contains only the scene and current
+Entity. The `this` and scene variable contexts remain available.
+
+`bindGameEntityMembers(runtime)` binds the source Entity's layer, text, and
+sprite-information properties to the existing native operations. The Game and
+module binding paths include it. Layer writes preserve physics invalidation;
+text writes preserve rendering invalidation and Font reference ownership.
+Movement queries use ordinary source properties.
+
 `game.select` and `Scene.select` accept the source
 `game.SelectPredicate(entity:Entity) -> bool` signature and return the
 ordinary `Entity[]` array type. The former searches all Game-owned scenes;
 the latter searches its own receiver. Both include all layers and the current
 entity if it matches. Native iteration supplies candidate references before
 predicates run. Predicates execute synchronously on the caller's VM without
-implicitly resetting Game's scene/entity/other context or retaining that VM.
+implicitly resetting Game's scene/entity context or retaining that VM.
 
 Generated hosts use `gameHub::invokeSelect(machine, predicate)` and
 `Scene::invokeSelect(machine, predicate)`, returning `Array1dObjectRef`.
@@ -4326,8 +4349,6 @@ Results retain Entity references, not native Entity or Scene ownership.
 Candidate and result membership are snapshots; replacing array entries does not
 change scene membership. Removing a native entity invalidates its reference
 even while an array retains it. See [Selecting entities](nomad-game.md#selecting-entities).
-The former ambient selection functions and both count aliases are removed;
-other context/broadcast host APIs retain their existing contracts.
 
 The game module's scene and entity references support stored fields declared by
 host-configured object scripts targeting `Scene` or `Entity`. Each
@@ -4420,8 +4441,8 @@ registration and binding through the game module's existing compilation hooks.
 `game.loadAudio`, `game.loadFont`, and `game.loadImage` are declared in the source
 `game` hub. Bind their implementations with
 `generated::game::bindGameHubMembers<Game>(runtime)` after the sources declare
-Audio and Font. The existing `this.setText`/`other.setText` and
-`this.text.font`/`other.text.font` APIs bind after Font is declared. Standalone
+Audio and Font. The `this.setText` and
+`this.text.font` APIs bind after Font is declared. Standalone
 hosts with a Game call `Game::registerFontFunctions()` from their compiler's
 Parse hook to bind these text APIs and the Game hub loaders; ModuleHost performs
 this automatically. Text measurement/rendering and shutdown invalidation are
@@ -4608,7 +4629,7 @@ function name before invoking it, preserving their existing naming behavior.
 `Entity::getName()` returns an owning `NomadString` value, not a borrowed
 reference. A returned name remains valid after renaming or removing the entity.
 `Entity::setName`, generated name accessors, typed source members, and legacy
-`this.name`/`other.name` consumers share the same source field. Naming, by-name
+`this.name` consumers share the same source field. Naming, by-name
 selection, animation-name fallback, diagnostics, and debugger display use that
 value; there is no parallel native name store.
 
@@ -4769,7 +4790,7 @@ method.
 
 Object-script file bodies must still be invoked explicitly by the host; the game factories and
 project directory configuration do not yet enable them automatically.
-Remaining `scene.*`, `this.*`, and `other.*` context APIs stay separate.
+The `scene.*` and `this.*` context APIs stay separate.
 Scene name, ordering, tint, and camera access use the explicit Scene members
 described above.
 The `x`, `y`, `width`, and `height` properties are ordinary Nomad members of

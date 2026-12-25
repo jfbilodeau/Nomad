@@ -52,8 +52,10 @@ Use the [language guide](../../docs/language.md) for detailed semantics and the
 - Fully qualify hub members and types, including inside the same hub. Declaring
   a member in a hub does not enable implicit current-namespace lookup.
 - Preserve the distinction between an ordinary typed `this` receiver and
-  host-provided contexts such as `scene.*`, `this.*`, and `other.*`. Do not
+  host-provided contexts such as `scene.*` and `this.*`. Do not
   invent contexts or assume engine variables exist in standalone scripts.
+  `other` is an ordinary identifier, not a game context. Collision messages
+  receive it as an explicit `Entity[]` parameter.
 - Use `present` on a stored class or struct field for public reads and assignment
   restricted to its declaring type. It is shallow: contents and method receivers
   remain mutable. It is not a constant or a computed property. `present` is a

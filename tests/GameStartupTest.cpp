@@ -850,7 +850,6 @@ end
             BOOST_TEST(active == machine);
             BOOST_TEST(game.getCurrentContext()->getScene() == updatedScene);
             BOOST_TEST(game.getCurrentContext()->getThisEntity() == updatedEntity);
-            BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
             BOOST_TEST(updatedEntity->getX() == expectedX);
             stages.push_back(active->getIntegerParameter(0));
             frames.push_back(updatedScene->getFrameNumber());
@@ -903,7 +902,6 @@ end
         );
         BOOST_TEST(updatedEntity->getOnUpdate().get() == nullptr);
         game.getCurrentContext()->reset(&second, &secondEntity);
-        game.getCurrentContext()->addOtherEntity(updatedEntity);
         {
             VirtualMachine caller(&runtime);
             const Interpreter interpreter(caller);
@@ -928,7 +926,6 @@ end
 
         BOOST_TEST(game.getCurrentContext()->getScene() == &second);
         BOOST_TEST(game.getCurrentContext()->getThisEntity() == &secondEntity);
-        BOOST_TEST(game.getCurrentContext()->getFirstOtherEntity() == updatedEntity);
         BOOST_TEST(secondEntity.getOnUpdate().get() == nullptr);
         first->update(&game);
         BOOST_TEST(updatedEntity->getX() == 1.0f);
@@ -1019,7 +1016,6 @@ end
             BOOST_TEST(active == machine);
             BOOST_TEST(game.getCurrentContext()->getScene() == updatedScene);
             BOOST_TEST(game.getCurrentContext()->getThisEntity() == (stage == 2 ? updatedEntity : nullptr));
-            BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
             const auto afterPhysics = stage == 3;
             const auto expectedX = static_cast<NomadFloat>(updatedScene->getFrameNumber() + (afterPhysics ? 1 : 0));
             BOOST_TEST(updatedEntity->getX() == expectedX);
@@ -1086,7 +1082,6 @@ end
         BOOST_TEST(first->getOnUpdateCallback().get() == nullptr);
         BOOST_TEST(first->getOnPostUpdateCallback().get() == nullptr);
         game.getCurrentContext()->reset(&second, nullptr);
-        game.getCurrentContext()->addOtherEntity(updatedEntity);
         {
             VirtualMachine caller(&runtime);
             const generated::game::Scene target(caller, first->getSceneObject());
@@ -1099,7 +1094,6 @@ end
         }
 
         BOOST_TEST(game.getCurrentContext()->getScene() == &second);
-        BOOST_TEST(game.getCurrentContext()->getFirstOtherEntity() == updatedEntity);
         BOOST_TEST(second.getOnUpdateCallback().get() == nullptr);
         BOOST_TEST(second.getOnPostUpdateCallback().get() == nullptr);
         first->update(&game);
@@ -1113,7 +1107,6 @@ end
         BOOST_TEST(first->getFrameNumber() == 2);
         BOOST_TEST(game.getCurrentContext()->getScene() == first.get());
         BOOST_TEST(game.getCurrentContext()->getThisEntity() == nullptr);
-        BOOST_TEST(game.getCurrentContext()->getOtherEntities().empty());
         first->clearUpdate();
         generated::game::Scene target(*machine, first->getSceneObject());
         const auto reference = target.toValue(*machine);

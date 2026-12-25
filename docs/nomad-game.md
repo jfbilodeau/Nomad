@@ -267,13 +267,38 @@ allows safe replacement during invocation. Errors propagate, stopping the loop
 without rolling back callbacks that already ran.
 
 Use the selection predicate for filtering, or query through `game.select` to
-choose entities across scenes. There is no new event queue or `entities`
-property. The old typed `this.on`, `other.on`, `scene.on`, `game.trigger`,
-`scene.trigger`, `scene.trigger.layer`, `this.trigger`, and `other.trigger` APIs
-are removed without aliases. The string-named `scene.queue`, `this.oldon`,
-`other.oldon`, `this.oldtrigger`, and `other.oldtrigger` APIs are also removed,
-without replacements. Existing callback timers and engine lifecycle callbacks
-keep their existing contracts.
+choose entities across scenes.
+
+## Collision messages
+
+Register `Entity.OnBeginCollision` or `Entity.OnEndCollision` handlers on an
+Entity reference. Each handler receives that Entity as `this` and an explicit
+`other:Entity[]` snapshot:
+
+```nomad
+fun observeCollisions target:Entity
+    target.onBeginCollision fun other
+        for entity in other
+            print $"Entity {this.id} collided with {entity.id}"
+        end
+    end
+end
+```
+
+Each collision notification has its own snapshot containing the counterpart
+Entity, or an empty array when there is no Entity counterpart. Notifications
+are not combined into a per-update batch. Keeping or editing the array does not
+change scene membership; its Entity references share the original objects.
+
+`onBeginCollisionWith mask callback` and `onEndCollisionWith mask callback`
+register handlers for matching category bits. A registration for the same mask
+sets a new handler without changing handlers for other masks. Unfiltered
+handlers run first. Pass the corresponding message type's `empty` value to
+disable a handler. Captures retain their registration values; errors stop that
+notification without rolling back previous side effects.
+
+Use Entity references and arrays for work involving multiple entities.
+`other` is an ordinary parameter name, not an ambient selection or broadcast.
 
 ## Selecting entities
 
@@ -294,8 +319,8 @@ end
 ```
 
 Both queries include every layer and include the current entity if it matches.
-Predicates run synchronously on the calling VM; neither query implicitly changes
-the current Scene, `this`, or the legacy `other` list. Name matching, filtering,
+Predicates run synchronously; neither query implicitly changes
+the current Scene or `this`. Name matching, filtering,
 and actions on the result use ordinary Entity members and loops.
 Selecting through a removed Scene reference raises a runtime error before
 invoking the predicate. An unbound predicate raises
@@ -314,11 +339,8 @@ not keep native entities or scenes alive: removing a candidate or a result
 invalidates its usual source/native members. A predicate that uses a reference
 removed by earlier predicate code encounters the ordinary invalidation error.
 
-The old `select`, `select.all`, `select.byName`, `select.this`, `select.count`,
-and `others.count` registrations are removed without aliases. Replace ambient
-selection/broadcast sequences with a query and a loop; use the result array's
-`count` for the number of matches. Remaining legacy `other` APIs use the
-host-provided context; the new queries do not populate that context.
+Use a query and a loop for multi-entity actions, and the result array's `count`
+for the number of matches.
 
 ## Scene tile-map dimensions
 
@@ -361,7 +383,7 @@ fun describeEntity entity:Entity
 end
 ```
 
-Legacy bare `this` and `other` values still return integer entity IDs. Queued
+The legacy bare `this` value returns an integer entity ID. Queued
 operations and callbacks keep the IDs captured when they were registered.
 An integer ID snapshot remains a number after removal; accessing `id` through a
 removed Entity reference raises a runtime error, like its other source members.
@@ -703,7 +725,7 @@ Entity references also expose writable stored fields:
 | `destination` | `PointF` | `(0.0, 0.0)` |
 
 These are the same values used by rendering, native C++ accessors, and the legacy
-`this.*`/`other.*` APIs, not independent copies. Aliases share them; separate
+`this.*` APIs, not independent copies. Aliases share them; separate
 entities do not. Opacity and draw-order assignments retain their existing
 unrestricted values. Public entity construction remains scene-factory-only:
 the `Entity` constructor is private.
@@ -727,17 +749,35 @@ not update `target.destination.x` or teleport an existing physics body; use
 assign it back to the entity to update the stored value. Access through a
 retained reference after its entity or scene is removed raises a runtime error.
 
-Legacy `this.*` and `other.*` APIs retain their existing context and selection
-behavior. Project directory configuration and factory invocation for object
+The `this.*` context remains separate from typed Entity members.
+Project directory configuration and factory invocation for object
 scripts are not connected yet. This increment does not add native `position`,
 `size`, or bounding-box properties.
+
+### Layer, text, and sprite information
+
+`target.layer` reads or changes the Entity's scene layer. Layer changes refresh
+its physics body when simulation synchronizes.
+
+`target.spriteName` selects or reads the displayed sprite. `spriteWidth` and
+`spriteHeight` return its pixel dimensions, or zero with a warning if there is
+no selected sprite. Selecting a missing name logs a warning and leaves the
+displayed sprite unchanged.
+
+Use `target.text`, `textFont`, `textColor`, `textWidth`, `textHeight`,
+`textLineSpacing`, `textX`, and `textY` to configure displayed text. Color is a
+packed RGBA integer; text offsets are applied relative to the Entity position.
+These writes refresh text rendering when their value changes.
+
+`target.distanceMoved` is the distance from its recorded previous position;
+`target.hasMoved` reports whether those positions differ.
 
 ### Sprite anchors
 
 `target.spriteX` and `target.spriteY` are writable sprite-anchor offsets.
 `target.setSpriteAnchor x y` sets both, and `target.setSpriteAnchor point` accepts
 a PointF value. These source members share the same values as native accessors
-and legacy `this.sprite.x`/`other.sprite.x` and Y access.
+and legacy `this.sprite.x` and Y access.
 
 Rendering subtracts the offsets from the entity position. Setting an anchor
 does not move the entity, change its movement destination, or alter its sprite

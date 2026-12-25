@@ -926,44 +926,36 @@ BOOST_AUTO_TEST_CASE(runtime_stores_character_pointer_as_string_context_variable
     BOOST_TEST(value == "Nomad");
 }
 
-BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_global_ids_to_mirrored_entity_variables)
+BOOST_AUTO_TEST_CASE(runtime_assigns_distinct_ids_to_entity_and_global_context_variables)
 {
     const auto runtimeOwner = Runtime::create();
     auto& runtime = *runtimeOwner;
 
     auto thisContext = std::make_unique<ThisEntityVariableContext>(nullptr);
-    auto* thisContextPointer = thisContext.get();
-    auto otherContext = std::make_unique<OtherEntityVariableContext>(thisContextPointer);
 
     const auto thisContextId = runtime.registerVariableContext(
         THIS_ENTITY_VARIABLE_CONTEXT,
         THIS_ENTITY_VARIABLE_PREFIX,
         std::move(thisContext)
     );
-    const auto otherContextId = runtime.registerVariableContext(
-        OTHER_ENTITY_VARIABLE_CONTEXT,
-        OTHER_ENTITY_VARIABLE_PREFIX,
-        std::move(otherContext)
-    );
-
     const auto thisVariableId = runtime.registerContextVariable(
         thisContextId,
         "this.health",
         runtime.getIntegerType()
     );
-    const auto otherVariableId = runtime.registerContextVariable(
-        otherContextId,
-        "other.health",
+    const auto globalVariableId = runtime.registerContextVariable(
+        runtime.getContextId("global"),
+        "global.health",
         runtime.getIntegerType()
     );
 
     BOOST_REQUIRE(thisVariableId.isValid());
-    BOOST_REQUIRE(otherVariableId.isValid());
-    BOOST_TEST(thisVariableId != otherVariableId);
+    BOOST_REQUIRE(globalVariableId.isValid());
+    BOOST_TEST(thisVariableId != globalVariableId);
     BOOST_TEST(runtime.getContextVariableId("this.health") == thisVariableId);
-    BOOST_TEST(runtime.getContextVariableId("other.health") == otherVariableId);
+    BOOST_TEST(runtime.getContextVariableId("global.health") == globalVariableId);
     BOOST_TEST(runtime.getContextVariableName(thisVariableId) == "this.health");
-    BOOST_TEST(runtime.getContextVariableName(otherVariableId) == "other.health");
+    BOOST_TEST(runtime.getContextVariableName(globalVariableId) == "global.health");
 }
 
 BOOST_AUTO_TEST_CASE(scene_owns_and_removes_entities_with_game_owned_geometry)

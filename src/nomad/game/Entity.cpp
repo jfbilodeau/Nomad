@@ -2,6 +2,8 @@
 
 #include <nomad/game/Entity.hpp>
 
+#include <nomad/collections/Array1dObject.hpp>
+
 #include <nomad/game/Canvas.hpp>
 #include <nomad/game/EntityObject.hpp>
 #include <nomad/game/EventRegistration.hpp>
@@ -33,6 +35,20 @@ Scene* bindEntityScene(Scene& scene) {
     }
 
     return &scene;
+}
+
+Array1dObjectRef createCollisionEntities(Runtime& runtime, Entity* counterpart) {
+    const auto result = Array1dObjectRef::adopt(new Array1dObject(
+        runtime.getTypeByName("Entity"),
+        counterpart != nullptr ? 1 : 0
+    ));
+    if (counterpart != nullptr) {
+        RuntimeValue value;
+        value.setObjectValue(counterpart->getEntityObject());
+        result->setValue(0, value);
+    }
+
+    return result;
 }
 
 } // namespace
@@ -69,7 +85,7 @@ void Entity::update(const Scene* scene) {
         const auto updateReceiver = m_entityObject;
         RuntimeValue receiver;
         receiver.setObjectValue(updateReceiver.get());
-        game->executeFunction(updateClosure.get(), m_scene, this, {}, {receiver});
+        game->executeFunction(updateClosure.get(), m_scene, this, {receiver});
         (void)updateReceiver->getEntity();
     }
 
@@ -86,7 +102,7 @@ void Entity::update(const Scene* scene) {
             const auto arrivalReceiver = m_entityObject;
             RuntimeValue receiver;
             receiver.setObjectValue(arrivalReceiver.get());
-            game->executeFunction(callback.get(), m_scene, this, {}, {receiver});
+            game->executeFunction(callback.get(), m_scene, this, {receiver});
             (void)arrivalReceiver->getEntity();
         }
     }
@@ -148,7 +164,7 @@ void Entity::update(const Scene* scene) {
                     const auto completionReceiver = m_entityObject;
                     RuntimeValue receiver;
                     receiver.setObjectValue(completionReceiver.get());
-                    game->executeFunction(callback.get(), m_scene, this, {}, {receiver});
+                    game->executeFunction(callback.get(), m_scene, this, {receiver});
                     (void)completionReceiver->getEntity();
                 }
             }
@@ -981,43 +997,55 @@ void Entity::executeSystemsAfterUpdate() {
 }
 
 void Entity::triggerBeginCollision(Entity* other, const NomadInteger mask) {
-    const auto closure = m_oldEvents.getClosureForSystemEvent(SystemEvent::BeginCollision);
-
-    if (closure != nullptr) {
-        m_scene->getGame()->executeFunction(closure.get(), m_scene, this, {other});
-    }
-
-    m_oldEvents.enumerateRegistrations([&](const EventRegistration& registration) {
-        if (registration.eventId == SystemEvent::BeginCollisionWith && registration.mask & mask) {
-            const auto callback = registration.closure;
-            m_scene->getGame()->executeFunction(
-                callback.get(),
-                m_scene,
-                this,
-                {other}
-            );
-        }
-    });
+    const auto receiver = m_entityObject;
+    auto* game = m_scene->getGame();
+    auto& machine = game->getVirtualMachine();
+    const auto counterparts = createCollisionEntities(*game->getRuntime(), other);
+    game->getCurrentContext()->reset(m_scene, this);
+    generated::game::Entity object(machine, receiver.get());
+    object.invokeTriggerBeginCollision(machine, counterparts, mask);
+    (void)receiver->getEntity();
 }
 
 void Entity::triggerEndCollision(Entity *other, const NomadInteger mask) {
-    const auto closure = m_oldEvents.getClosureForSystemEvent(SystemEvent::EndCollision);
+    const auto receiver = m_entityObject;
+    auto* game = m_scene->getGame();
+    auto& machine = game->getVirtualMachine();
+    const auto counterparts = createCollisionEntities(*game->getRuntime(), other);
+    game->getCurrentContext()->reset(m_scene, this);
+    generated::game::Entity object(machine, receiver.get());
+    object.invokeTriggerEndCollision(machine, counterparts, mask);
+    (void)receiver->getEntity();
+}
 
-    if (closure != nullptr) {
-        m_scene->getGame()->executeFunction(closure.get(), m_scene, this, {other});
-    }
+void Entity::notifyBeginCollision(Entity* counterpart, ClosureRef callback) {
+    const auto receiver = m_entityObject;
+    auto* game = m_scene->getGame();
+    auto& machine = game->getVirtualMachine();
+    const auto counterparts = createCollisionEntities(*game->getRuntime(), counterpart);
+    game->getCurrentContext()->reset(m_scene, this);
+    generated::game::Entity object(machine, receiver.get());
+    object.invokeNotifyBeginCollision(
+        machine,
+        counterparts,
+        generated::game::Entity_OnBeginCollision(machine, std::move(callback))
+    );
+    (void)receiver->getEntity();
+}
 
-    m_oldEvents.enumerateRegistrations([&](const EventRegistration& registration) {
-        if (registration.eventId == SystemEvent::EndCollisionWith && registration.mask & mask) {
-            const auto callback = registration.closure;
-            m_scene->getGame()->executeFunction(
-                callback.get(),
-                m_scene,
-                this,
-                {other}
-            );
-        }
-    });
+void Entity::notifyEndCollision(Entity* counterpart, ClosureRef callback) {
+    const auto receiver = m_entityObject;
+    auto* game = m_scene->getGame();
+    auto& machine = game->getVirtualMachine();
+    const auto counterparts = createCollisionEntities(*game->getRuntime(), counterpart);
+    game->getCurrentContext()->reset(m_scene, this);
+    generated::game::Entity object(machine, receiver.get());
+    object.invokeNotifyEndCollision(
+        machine,
+        counterparts,
+        generated::game::Entity_OnEndCollision(machine, std::move(callback))
+    );
+    (void)receiver->getEntity();
 }
 
 void Entity::enterCamera() {
@@ -1521,35 +1549,73 @@ void Entity::setOnUpdate(ClosureRef closure) {
 }
 
 void Entity::setOnBeginCollision(ClosureRef closure) {
-    m_oldEvents.registerSystemEvent(SystemEvent::BeginCollision, std::move(closure));
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::Entity object(machine, m_entityObject.get());
+    object.invokeOnBeginCollision(
+        machine,
+        generated::game::Entity_OnBeginCollision(machine, std::move(closure))
+    );
 }
 
 ClosureRef Entity::getOnBeginCollision() const {
-    return m_oldEvents.getClosureForSystemEvent(SystemEvent::BeginCollisionWith);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::Entity object(machine, m_entityObject.get());
+    const auto callback = object.getOnBeginCollisionCallback(machine).getClosure();
+
+    return callback != nullptr && !callback->isEmpty() ? callback : ClosureRef{};
 }
 
 void Entity::setOnBeginCollisionWith(const NomadInteger mask, ClosureRef closure) {
-    m_oldEvents.registerMaskEvent(SystemEvent::BeginCollisionWith, std::move(closure), mask);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::Entity object(machine, m_entityObject.get());
+    object.invokeOnBeginCollisionWith(
+        machine,
+        mask,
+        generated::game::Entity_OnBeginCollision(machine, std::move(closure))
+    );
 }
 
 ClosureRef Entity::getOnBeginCollisionWith(const NomadInteger mask) const {
-    return m_oldEvents.getClosureForMaskEvent(SystemEvent::BeginCollisionWith, mask);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::Entity object(machine, m_entityObject.get());
+    const auto callback = object.invokeFindBeginCollisionHandler(machine, mask).getClosure();
+
+    return callback != nullptr && !callback->isEmpty() ? callback : ClosureRef{};
 }
 
 void Entity::setOnEndCollision(ClosureRef closure) {
-    m_oldEvents.registerSystemEvent(SystemEvent::EndCollision, std::move(closure));
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::Entity object(machine, m_entityObject.get());
+    object.invokeOnEndCollision(
+        machine,
+        generated::game::Entity_OnEndCollision(machine, std::move(closure))
+    );
 }
 
 ClosureRef Entity::getOnEndCollision() const {
-    return m_oldEvents.getClosureForSystemEvent(SystemEvent::EndCollision);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    const generated::game::Entity object(machine, m_entityObject.get());
+    const auto callback = object.getOnEndCollisionCallback(machine).getClosure();
+
+    return callback != nullptr && !callback->isEmpty() ? callback : ClosureRef{};
 }
 
 void Entity::setOnEndCollisionWith(const NomadInteger mask, ClosureRef closure) {
-    m_oldEvents.registerMaskEvent(SystemEvent::EndCollisionWith, std::move(closure), mask);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::Entity object(machine, m_entityObject.get());
+    object.invokeOnEndCollisionWith(
+        machine,
+        mask,
+        generated::game::Entity_OnEndCollision(machine, std::move(closure))
+    );
 }
 
 ClosureRef Entity::getOnEndCollisionWith(const NomadInteger mask) const {
-    return m_oldEvents.getClosureForMaskEvent(SystemEvent::EndCollisionWith, mask);
+    auto& machine = m_scene->getGame()->getVirtualMachine();
+    generated::game::Entity object(machine, m_entityObject.get());
+    const auto callback = object.invokeFindEndCollisionHandler(machine, mask).getClosure();
+
+    return callback != nullptr && !callback->isEmpty() ? callback : ClosureRef{};
 }
 
 void Entity::invalidateTextTexture() {

@@ -25,20 +25,3 @@ BOOST_AUTO_TEST_CASE(event_registration_replaces_and_removes_system_events)
     manager.unregisterSystemEvent(SystemEvent::EnterCamera);
     BOOST_TEST(manager.getClosureForSystemEvent(SystemEvent::EnterCamera).get() == nullptr);
 }
-
-BOOST_AUTO_TEST_CASE(event_registration_removes_only_the_requested_mask_event)
-{
-    ScriptFunction first(CallableId{30}, "first", "", "");
-    ScriptFunction second(CallableId{31}, "second", "", "");
-    const auto firstClosure = ClosureRef::adopt(new Closure(&first));
-    const auto secondClosure = ClosureRef::adopt(new Closure(&second));
-    EventRegistrationManager manager;
-
-    manager.registerMaskEvent(SystemEvent::BeginCollision, firstClosure, 1);
-    manager.registerMaskEvent(SystemEvent::BeginCollision, secondClosure, 2);
-
-    manager.unregisterMaskEvent(SystemEvent::BeginCollision, 1);
-
-    BOOST_TEST(manager.getClosureForMaskEvent(SystemEvent::BeginCollision, 1).get() == nullptr);
-    BOOST_TEST(manager.getClosureForMaskEvent(SystemEvent::BeginCollision, 2).get() == secondClosure.get());
-}
