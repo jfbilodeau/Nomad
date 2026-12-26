@@ -8,6 +8,7 @@
 
 #include <concepts>
 #include <functional>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -73,6 +74,7 @@ struct TypedNativeFunctionTraits {};
 template<typename Result, typename... Arguments>
 struct TypedNativeFunctionTraits<Result(Arguments...)> {
     using ReturnType = Result;
+    using ArgumentTypes = std::tuple<Arguments...>;
     static constexpr auto parameterCount = sizeof...(Arguments);
     static constexpr bool supported =
         (std::is_void_v<Result> ||

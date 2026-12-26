@@ -8,8 +8,11 @@
 
 #include <nomad/script/InstructionDump.hpp>
 #include <nomad/script/IteratorObject.hpp>
+#include <nomad/script/NomadStringObject.hpp>
+#include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
+#include <boost/scope_exit.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
@@ -50,7 +53,8 @@ BOOST_AUTO_TEST_SUITE(language_control_flow)
 
 BOOST_AUTO_TEST_CASE(keyword_ids_support_registration_lookup_and_catalog_growth)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     BOOST_TEST(runtime.getKeywordId("missing") == KeywordId::INVALID);
     const auto builtinId = runtime.getKeywordId("new");
     BOOST_REQUIRE(builtinId.isValid());
@@ -90,7 +94,8 @@ BOOST_AUTO_TEST_CASE(keyword_ids_support_registration_lookup_and_catalog_growth)
 
 BOOST_AUTO_TEST_CASE(iterator_types_are_specialized_and_interned)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* integers = runtime.getTypeManager().getIteratorType(runtime.getIntegerType());
     const auto* strings = runtime.getTypeManager().getIteratorType(runtime.getStringType());
     BOOST_TEST(integers->getTypeName() == "Iterator<int>");
@@ -103,7 +108,8 @@ BOOST_AUTO_TEST_CASE(iterator_types_are_specialized_and_interned)
 
 BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("DefinitionSequence", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getType(id).value()->asClassType();
@@ -135,7 +141,7 @@ BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
     const auto* factory = runtime.getNativeMethod(info->factoryId);
     BOOST_REQUIRE(factory != nullptr);
     BOOST_TEST(factory->getClassType() == type);
-    BOOST_TEST(factory->getName() == "startTraversal");
+    BOOST_TEST(factory->getShortName() == "startTraversal");
     BOOST_TEST(factory->getReturnType() == iteratorType);
     BOOST_TEST(factory->getParameters().empty());
     BOOST_TEST(factory->getDoc() == "Creates a fresh cursor.");
@@ -156,7 +162,8 @@ BOOST_AUTO_TEST_CASE(add_iterable_owns_factory_metadata_and_association)
 
 BOOST_AUTO_TEST_CASE(add_iterable_rejects_invalid_definitions_before_publishing_a_factory)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("InvalidDefinitionSequence", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getType(id).value()->asClassType();
@@ -178,7 +185,7 @@ BOOST_AUTO_TEST_CASE(add_iterable_rejects_invalid_definitions_before_publishing_
     }
     for (const auto invalid : {
         TypeId::INVALID, TypeId{NOMAD_ID_MAX}, runtime.getVoidType()->getId(),
-        runtime.getFileNameType()->getId()
+        runtime.getFunctionNameType()->getId()
     }) {
         auto candidate = definition;
         candidate.valueTypeId = invalid;
@@ -212,7 +219,8 @@ BOOST_AUTO_TEST_CASE(add_iterable_rejects_invalid_definitions_before_publishing_
 
 BOOST_AUTO_TEST_CASE(add_iterable_preserves_existing_member_conflicts_and_class_type_associations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerClass("ConflictingSequence", ClassMode::Closed);
     BOOST_REQUIRE(id.isValid());
     const auto* type = runtime.getType(id).value()->asClassType();
@@ -282,12 +290,12 @@ BOOST_AUTO_TEST_CASE(add_iterable_supports_compiled_and_interpreted_loops)
         "return total";
     fixture.addFunction("main", source);
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 6);
     BOOST_TEST(factoryCalls == 1);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     {
         auto machine = runtime.createVirtualMachine();
         const Interpreter contextEvaluator(*machine);
@@ -298,13 +306,15 @@ BOOST_AUTO_TEST_CASE(add_iterable_supports_compiled_and_interpreted_loops)
         BOOST_TEST(context.getResult()->getValue().getIntegerValue() == 6);
     }
     BOOST_TEST(factoryCalls == 2);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
 }
 
 BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
 {
-    Runtime runtime;
-    Runtime other;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto otherOwner = Runtime::create();
+    auto& other = *otherOwner;
     const auto descriptorId = runtime.registerClass("SequenceMetadata", ClassMode::Closed);
     BOOST_REQUIRE(descriptorId.isValid());
     auto* type = const_cast<ClassType*>(runtime.getType(descriptorId).value()->asClassType());
@@ -330,7 +340,7 @@ BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
     BOOST_CHECK_THROW(unregistered.registerIterableType(runtime, integer, factory), NomadException);
     BOOST_CHECK_THROW(type->registerIterableType(other, other.getIntegerType(), factory), NomadException);
     for (const auto* invalid : {static_cast<const Type*>(nullptr), runtime.getVoidType(),
-        runtime.getFileNameType(), other.getIntegerType()}) {
+        runtime.getFunctionNameType(), other.getIntegerType()}) {
         BOOST_CHECK_THROW(type->registerIterableType(runtime, invalid, factory), NomadException);
     }
     BOOST_CHECK_THROW(type->registerIterableType(runtime, integer, nullptr), NomadException);
@@ -408,7 +418,8 @@ BOOST_AUTO_TEST_CASE(iterable_metadata_belongs_to_the_registered_class_type)
 
 BOOST_AUTO_TEST_CASE(range_iterable_metadata_is_exposed_by_its_owner)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto* range = dynamic_cast<const ClassType*>(runtime.getTypeByName("Range"));
     BOOST_REQUIRE(range != nullptr);
     const auto owned = range->getIterableInfo();
@@ -532,57 +543,19 @@ BOOST_AUTO_TEST_CASE(for_uses_registered_iteration_not_collection_names)
         "return 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto before = NomadObject::getLiveObjectCount();
+    const auto before = Runtime::getObjectCount();
     const auto outcome = fixture.execute("main");
     BOOST_TEST(!outcome.fault.has_value());
     BOOST_TEST(outcome.integerValue == 6);
     BOOST_TEST(factoryCalls == 1);
-    BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+    BOOST_TEST(Runtime::getObjectCount() == before);
     for (const auto* function : {"breakEarly", "returnEarly"}) {
         const auto earlyOutcome = fixture.execute(function);
         BOOST_TEST(!earlyOutcome.fault.has_value());
         BOOST_TEST(earlyOutcome.integerValue == 1);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == before);
+        BOOST_TEST(Runtime::getObjectCount() == before);
     }
     BOOST_TEST(factoryCalls == 3);
-}
-
-BOOST_AUTO_TEST_CASE(range_is_exclusive_and_directional)
-{
-    const auto outcome = runSource(
-        "total = 0\n"
-        "for value in range 1 6 2\n"
-        "    if value == 3 continue\n"
-        "    total = total + value\n"
-        "end\n"
-        "for value in range 3 0 (-1)\n"
-        "    total = total + value\n"
-        "end\n"
-        "for value in range 5 1\n"
-        "    total = 1000\n"
-        "end\n"
-        "return total"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 12);
-}
-
-BOOST_AUTO_TEST_CASE(range_stops_without_integer_overflow)
-{
-    for (const auto* range : {
-        "9223372036854775806 9223372036854775807 2",
-        "(-9223372036854775807) (-9223372036854775808) (-2)",
-        "0 (-9223372036854775808) (-9223372036854775808)"
-    }) {
-        const auto outcome = runSource(
-            "count = 0\nfor value in range " + NomadString{range} +
-            "\ncount = count + 1\nend\nreturn count"
-        );
-        BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-        BOOST_TEST(!outcome.fault.has_value());
-        BOOST_TEST(outcome.integerValue == 1);
-    }
 }
 
 BOOST_AUTO_TEST_CASE(iterable_for_checks_source_and_binding)
@@ -602,158 +575,27 @@ BOOST_AUTO_TEST_CASE(iterable_for_checks_source_and_binding)
     LanguageTestFixture fixture;
     fixture.addFunction("main", "for value in range 3 1 0\nend");
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    BOOST_CHECK_EXCEPTION((void)fixture.execute("main"), NomadException, [](const NomadException& error) {
-        return NomadString(error.what()).find("Range step must not be zero") != NomadString::npos;
-    });
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE(outcome.fault);
+    BOOST_TEST(outcome.fault->find("Range step must not be zero") != NomadString::npos);
 }
 
 BOOST_AUTO_TEST_CASE(iterable_for_supports_format_placeholders)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource("for value in range 2 3\nreturn $\"{value} {value + 1}\"\nend\nreturn \"\"");
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.text == "2 3");
-    BOOST_TEST(outcome.leakedStrings == 0);
     const auto dynamic = runSource(
         "for value in range 2 3\nreturn $(\"{value} {value + 1}\")\nend\nreturn \"\""
     );
     BOOST_REQUIRE_MESSAGE(dynamic.compiled, dynamic.diagnostics);
     BOOST_TEST(dynamic.text == "2 3");
-    BOOST_TEST(dynamic.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(loop_bindings_are_mutable_persistent_and_independent_of_iterator_position)
-{
-    const auto outcome = runSource(
-        "value = 20\n"
-        "for value in range 0\nend\n"
-        "total = value\n"
-        "for value in range 3\n"
-        "    total = total + value\n"
-        "    value = 100\n"
-        "end\n"
-        "total = total + value\n"
-        "for value in range 5\n"
-        "    value = 7\n"
-        "    break\n"
-        "end\n"
-        "for unused in range 0\nend\n"
-        "return total + value + unused");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 130);
-}
-
-BOOST_AUTO_TEST_CASE(nested_loops_reusing_a_binding_have_independent_iterators)
-{
-    const auto outcome = runSource(
-        "total = 0\n"
-        "for value in range 2\n"
-        "    total = total + value\n"
-        "    for value in range 3\n"
-        "        total = total + value\n"
-        "    end\n"
-        "end\n"
-        "return total * 10 + value");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 72);
-}
-
-BOOST_AUTO_TEST_CASE(parameters_can_be_used_as_loop_bindings_without_changing_callers)
-{
-    const auto outcome = runSource(
-        "fun iterate value:int\n"
-        "    for value in range 3\n"
-        "        value = value + 10\n"
-        "    end\n"
-        "    return value\n"
-        "end\n"
-        "value = 20\n"
-        "result = iterate value\n"
-        "return result * 100 + value");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 1220);
-}
-
-BOOST_AUTO_TEST_CASE(range_values_and_active_iterators_are_independent_of_later_assignments)
-{
-    const auto outcome = runSource(
-        "start = 1\nstop = 4\nincrement = 1\n"
-        "sequence = range start stop increment\n"
-        "start = 100\nstop = 100\nincrement = 0\n"
-        "total = 0\n"
-        "for value in sequence\n"
-        "    sequence = range 0\n"
-        "    total = total + value\n"
-        "end\n"
-        "for value in sequence\n"
-        "    total = 1000\n"
-        "end\n"
-        "return total * 10 + value");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 63);
-}
-
-BOOST_AUTO_TEST_CASE(equal_range_bounds_are_empty_for_both_step_directions)
-{
-    const auto outcome = runSource(
-        "value = 42\n"
-        "for value in range 3 3\nvalue = 1000\nend\n"
-        "for value in range 3 3 (-1)\nvalue = 2000\nend\n"
-        "return value");
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 42);
-}
-
-BOOST_AUTO_TEST_CASE(conditional_loops_and_inline_control)
-{
-    const auto outcome = runSource(
-        "value = 0\n"
-        "total = 0\n"
-        "while value < 10\n"
-        "    value = value + 1\n"
-        "    if value == 3 continue\n"
-        "    if value == 6 break\n"
-        "    total = total + value\n"
-        "end\n"
-        "until value == 8\n"
-        "    value = value + 1\n"
-        "end\n"
-        "do\n"
-        "    value = value + 1\n"
-        "end while false\n"
-        "do\n"
-        "    value = value + 1\n"
-        "    continue\n"
-        "end until value == 10\n"
-        "return total * 100 + value"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 1210);
-}
-
-BOOST_AUTO_TEST_CASE(loop_control_is_local_to_the_nearest_loop)
-{
-    const auto outcome = runSource(
-        "outer = 0\n"
-        "total = 0\n"
-        "while outer < 3\n"
-        "    outer = outer + 1\n"
-        "    inner = 0\n"
-        "    do\n"
-        "        inner = inner + 1\n"
-        "        if inner == 2 break\n"
-        "        total = total + 1\n"
-        "    end until false\n"
-        "end\n"
-        "return total"
-    );
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 3);
 }
 
 BOOST_AUTO_TEST_CASE(loops_reject_invalid_conditions_and_control)
@@ -773,6 +615,12 @@ BOOST_AUTO_TEST_CASE(loops_reject_invalid_conditions_and_control)
 
 BOOST_AUTO_TEST_CASE(loop_return_releases_owned_locals)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "text = $\"hello{1}world\"\n"
         "while true\n"
@@ -782,167 +630,6 @@ BOOST_AUTO_TEST_CASE(loop_return_releases_owned_locals)
     );
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_TEST(outcome.text == "hello1world");
-    BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(if_executes_body_only_when_true)
-{
-    const auto source =
-        "params value:int\n"
-        "result = 0\n"
-        "if value > 10\n"
-        "    result = 1\n"
-        "end\n"
-        "return result";
-
-    BOOST_TEST(runWithInteger(source, 11).integerValue == 1);
-    BOOST_TEST(runWithInteger(source, 10).integerValue == 0);
-}
-
-BOOST_AUTO_TEST_CASE(if_else)
-{
-    const auto source =
-        "params value:int\n"
-        "if value == 0\n"
-        "    result = \"zero\"\n"
-        "else\n"
-        "    result = \"other\"\n"
-        "end\n"
-        "return result";
-
-    const auto zero = runWithInteger(source, 0);
-    BOOST_REQUIRE_MESSAGE(zero.compiled, zero.diagnostics);
-    BOOST_TEST(zero.text == "zero");
-    BOOST_TEST(runWithInteger(source, 5).text == "other");
-}
-
-BOOST_AUTO_TEST_CASE(else_if_chain_selects_first_matching_branch)
-{
-    const auto source =
-        "params value:int\n"
-        "if value < 0\n"
-        "    result = 1\n"
-        "else if value == 0\n"
-        "    result = 2\n"
-        "else if value < 10\n"
-        "    result = 3\n"
-        "else if value < 100\n"
-        "    result = 4\n"
-        "else\n"
-        "    result = 5\n"
-        "end\n"
-        "return result";
-
-    const std::vector<std::pair<NomadInteger, NomadInteger>> cases = {
-        {-5, 1},
-        {0, 2},
-        {5, 3},
-        {9, 3},
-        {50, 4},
-        {100, 5},
-    };
-
-    for (const auto& [argument, expected]: cases) {
-        BOOST_TEST_CONTEXT("value = " << argument) {
-            const auto outcome = runWithInteger(source, argument);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.integerValue == expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(else_if_without_else)
-{
-    const auto source =
-        "params value:int\n"
-        "result = 0\n"
-        "if value == 1\n"
-        "    result = 10\n"
-        "else if value == 2\n"
-        "    result = 20\n"
-        "end\n"
-        "return result";
-
-    BOOST_TEST(runWithInteger(source, 1).integerValue == 10);
-    BOOST_TEST(runWithInteger(source, 2).integerValue == 20);
-    BOOST_TEST(runWithInteger(source, 3).integerValue == 0);
-}
-
-BOOST_AUTO_TEST_CASE(nested_if)
-{
-    const auto source =
-        "params value:int\n"
-        "result = 0\n"
-        "if value > 0\n"
-        "    if value > 10\n"
-        "        result = 2\n"
-        "    else\n"
-        "        result = 1\n"
-        "    end\n"
-        "else\n"
-        "    if value < -10\n"
-        "        result = -2\n"
-        "    end\n"
-        "end\n"
-        "return result";
-
-    BOOST_TEST(runWithInteger(source, 20).integerValue == 2);
-    BOOST_TEST(runWithInteger(source, 5).integerValue == 1);
-    BOOST_TEST(runWithInteger(source, -5).integerValue == 0);
-    BOOST_TEST(runWithInteger(source, -20).integerValue == -2);
-}
-
-BOOST_AUTO_TEST_CASE(empty_if_blocks_are_allowed)
-{
-    const auto outcome = runWithInteger(
-        "params value:int\n"
-        "if value > 0\n"
-        "else\n"
-        "end\n"
-        "return value",
-        3
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 3);
-}
-
-BOOST_AUTO_TEST_CASE(early_return_exits_function)
-{
-    const auto source =
-        "params value:int\n"
-        "if value > 0\n"
-        "    return 1\n"
-        "end\n"
-        "return 0";
-
-    BOOST_TEST(runWithInteger(source, 5).integerValue == 1);
-    BOOST_TEST(runWithInteger(source, -5).integerValue == 0);
-}
-
-BOOST_AUTO_TEST_CASE(void_return_exits_function)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction(
-        "main",
-        "params value:int\n"
-        "global.reached = false\n"
-        "if value > 0\n"
-        "    return\n"
-        "end\n"
-        "global.reached = true"
-    );
-    fixture.addFunction("reached", "return global.reached");
-
-    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-
-    const auto skipped = fixture.execute("main", {RuntimeValue(NomadInteger{1})});
-    BOOST_TEST(skipped.returnTypeName == "void");
-    BOOST_TEST(fixture.execute("reached").booleanValue == false);
-
-    BOOST_TEST(!fixture.execute("main", {RuntimeValue(NomadInteger{-1})}).fault.has_value());
-    BOOST_TEST(fixture.execute("reached").booleanValue == true);
 }
 
 BOOST_AUTO_TEST_CASE(malformed_if_statements_are_rejected)
@@ -1032,34 +719,6 @@ BOOST_AUTO_TEST_CASE(missing_return_is_reported_at_the_end_of_the_function)
     BOOST_TEST(functionErrors.find("main.nomad:4:") != std::string::npos, functionErrors);
 }
 
-BOOST_AUTO_TEST_CASE(functions_returning_on_every_path_are_accepted)
-{
-    const std::vector<std::pair<std::string, NomadInteger>> cases = {
-        {"params value:int\nif value > 0\n    return 1\nend\nreturn 0", 1},
-        {"params value:int\nif value > 0\n    return 1\nelse\n    return 0\nend", 1},
-        {"params value:int\nif value < 0\n    return -1\nelse if value == 0\n    return 0\nelse\n    return 1\nend", 1},
-        {"params value:int\nif value > 0\n    if value > 10\n        return 2\n    else\n        return 1\n    end\nelse\n    return 0\nend", 1},
-        {"params value:int\nfun f x:int\n    if x > 10\n        return 1\n    end\n    return 0\nend\nreturn f (value + 6)", 1},
-        // An `if`/`else` that returns on every branch ends a `fun` without a final `return`.
-        {"params value:int\nfun sign x:int\n    if x > 0\n        return 1\n    else\n        return 0\n    end\nend\nreturn sign value", 1},
-    };
-
-    for (const auto& [source, expected]: cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runWithInteger(source, 5);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.integerValue == expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(void_functions_may_fall_through)
-{
-    BOOST_TEST(compileErrors("params value:int\nif value > 0\n    return\nend\nx = 1").empty());
-    BOOST_TEST(compileErrors("fun f x:int\n    if x > 10\n        return\n    end\nend\nf 1").empty());
-}
-
 BOOST_AUTO_TEST_CASE(unreachable_code_is_rejected)
 {
     const std::vector<std::string> sources = {
@@ -1094,31 +753,6 @@ BOOST_AUTO_TEST_CASE(unreachable_code_is_reported_at_the_first_unreachable_state
 
     const auto ifErrors = compileErrors("params value:int\nreturn 1\nif value > 0\n    x = 1\nend");
     BOOST_TEST(ifErrors.find("main.nomad:3:") != std::string::npos, ifErrors);
-}
-
-BOOST_AUTO_TEST_CASE(declarations_after_return_are_reachable)
-{
-    const auto outcome = runWithInteger(
-        "params value:int\n"
-        "return twice value\n"
-        "fun twice x:int\n"
-        "    return x * 2\n"
-        "end\n"
-        "const limit = 10",
-        4
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.integerValue == 8);
-}
-
-BOOST_AUTO_TEST_CASE(assert_passes_when_true)
-{
-    const auto outcome = runSource("score = 10\nassert score >= 0\nreturn score");
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(!outcome.fault.has_value());
-    BOOST_TEST(outcome.integerValue == 10);
 }
 
 BOOST_AUTO_TEST_CASE(assert_fails_when_false)
@@ -1156,11 +790,85 @@ BOOST_AUTO_TEST_CASE(assert_evaluates_runtime_values)
     BOOST_TEST(odd.fault.has_value());
 }
 
+BOOST_AUTO_TEST_CASE(assertion_options_control_condition_code_messages_and_execution)
+{
+    for (const auto enabled : {false, true}) {
+        CompilerOptions options;
+        options.setAssertionsEnabled(enabled);
+        LanguageTestFixture fixture(options);
+        options.setAssertionsEnabled(!enabled);
+        auto& runtime = fixture.getRuntime();
+        auto calls = 0;
+        BOOST_REQUIRE(runtime.registerNativeFunction(
+            "probe",
+            [&] {
+                ++calls;
+
+                return false;
+            },
+            {},
+            NomadDoc("")
+        ).isValid());
+        fixture.addFunction("main", "assert probe\nreturn 42");
+        BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+        const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("main"));
+        BOOST_REQUIRE(function != nullptr);
+        std::ostringstream instructions;
+        dumpInstructions(runtime, *function, instructions);
+        BOOST_TEST((instructions.str().find("assert") != NomadString::npos) == enabled);
+        BOOST_TEST((instructions.str().find("probe (") != NomadString::npos) == enabled);
+        BOOST_TEST((runtime.getStringByName("Assertion failed: main[1]: assert probe") != nullptr) == enabled);
+        BOOST_TEST(calls == 0);
+
+        const auto outcome = fixture.execute("main");
+        BOOST_TEST(outcome.fault.has_value() == enabled);
+        BOOST_TEST(calls == (enabled ? 1 : 0));
+        if (!enabled) {
+            BOOST_TEST(outcome.integerValue == 42);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(disabled_assertions_apply_to_module_sources_and_nested_callables)
+{
+    CompilerOptions options;
+    options.setAssertionsEnabled(false);
+    SystemLanguageTestFixture fixture(options);
+    fixture.addFunction("main",
+        "delegate Action\n"
+        "fun keep operation:Action\nreturn operation\nend\n"
+        "hub state\n"
+        "result = math.clamp 0 2 1\n"
+        "operation = keep fun\nassert false\nend\n"
+        "fun check\nassert false\nend\n"
+        "end\n"
+        "Action.invoke state.operation\n"
+        "state.check\n"
+        "assert false\n"
+        "return state.result"
+    );
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    std::ostringstream instructions;
+    dumpInstructions(fixture.getRuntime(), instructions);
+    BOOST_TEST(instructions.str().find("assert") == NomadString::npos);
+
+    const auto outcome = fixture.execute("main");
+    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
+    BOOST_TEST(outcome.integerValue == 2);
+}
+
 BOOST_AUTO_TEST_CASE(assert_requires_boolean_expression)
 {
-    for (const auto* source: {"assert 1", "assert 1.0", "assert \"text\"", "assert", "assert missing"}) {
-        BOOST_TEST_CONTEXT(source) {
-            BOOST_TEST(!compileErrors(source).empty());
+    for (const auto enabled : {false, true}) {
+        CompilerOptions options;
+        options.setAssertionsEnabled(enabled);
+        for (const auto* source: {"assert 1", "assert 1.0", "assert \"text\"", "assert", "assert missing"}) {
+            BOOST_TEST_CONTEXT(source << ", assertions enabled: " << enabled) {
+                LanguageTestFixture fixture(options);
+                fixture.addFunction("main", source);
+                BOOST_TEST(!fixture.compile());
+                BOOST_TEST(!fixture.getDiagnostics().empty());
+            }
         }
     }
 }

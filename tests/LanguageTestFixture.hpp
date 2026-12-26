@@ -26,14 +26,12 @@ struct FunctionOutcome {
     NomadFloat floatValue = 0.0f;
     NomadBoolean booleanValue = false;
     std::optional<NomadString> fault;
-    // Owned strings still allocated after the function returned and its result was released (debug builds only).
-    NomadInteger leakedStrings = 0;
 };
 
-// Compiles and executes Nomad source code against a fresh runtime. One instance per test.
+// Fresh language runtime with native primitives, without loading the system module.
 class LanguageTestFixture {
 public:
-    LanguageTestFixture();
+    explicit LanguageTestFixture(const CompilerOptions& options = {});
     LanguageTestFixture(const LanguageTestFixture&) = delete;
     LanguageTestFixture& operator=(const LanguageTestFixture&) = delete;
     ~LanguageTestFixture();
@@ -51,15 +49,21 @@ public:
     [[nodiscard]] const CompilerDiagnostic* findError(const NomadString& messageFragment) const;
     [[nodiscard]] bool hasError(const NomadString& messageFragment) const;
 
-    // Executes a compiled function. VM faults are captured in `FunctionOutcome::fault`.
+    // Executes a compiled function. Nomad execution errors are captured in `FunctionOutcome::fault`.
     [[nodiscard]] FunctionOutcome execute(const NomadString& functionName, const std::vector<RuntimeValue>& arguments = {});
 
 private:
-    Runtime m_runtime;
+    std::unique_ptr<Runtime> m_runtimeOwner = Runtime::create();
+    Runtime& m_runtime = *m_runtimeOwner;
     std::unique_ptr<VirtualMachine> m_virtualMachine;
     std::unique_ptr<Compiler> m_compiler;
     std::unique_ptr<CompilerContext> m_context;
     bool m_compiled = false;
+};
+
+class SystemLanguageTestFixture final : public LanguageTestFixture {
+public:
+    explicit SystemLanguageTestFixture(const CompilerOptions& options = {});
 };
 
 // Compiles `source` as a function named `main` and executes it.

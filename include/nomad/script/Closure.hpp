@@ -4,6 +4,9 @@
 
 #include <nomad/Nomad.hpp>
 
+#include <nomad/script/NomadObject.hpp>
+#include <nomad/script/ObjectFieldStorage.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 #include <span>
@@ -12,12 +15,16 @@
 namespace nomad {
 
 // Forward declarations
+class FunctionType;
 class ScriptFunction;
 class Type;
 
+inline constexpr NomadStringView CLOSURE_METADATA_TYPE_NAME = "system.Closure";
+
 // A closure references function and type metadata owned by its Runtime and must not outlive that Runtime.
-class Closure {
+class Closure : public NomadObject {
 public:
+    explicit Closure(const FunctionType& emptyType);
     // Adopts complete, owned capture slots only after validating their layout.
     explicit Closure(
         const ScriptFunction* function,
@@ -25,10 +32,16 @@ public:
     );
     Closure(const Closure& other) = delete;
     Closure& operator=(const Closure&) = delete;
-    ~Closure();
+    ~Closure() override;
 
     [[nodiscard]]
-    const ScriptFunction* getFunction() const { return m_function; }
+    const ScriptFunction* getFunction() const;
+
+    [[nodiscard]]
+    bool isEmpty() const;
+
+    [[nodiscard]]
+    const FunctionType* getEmptyType() const;
 
     [[nodiscard]]
     NomadIndex getCaptureCount() const;
@@ -48,9 +61,11 @@ public:
     const Type* getCaptureType(NomadIndex captureIndex) const;
 
 private:
-    const ScriptFunction* m_function;
-    NomadIndex m_captureCount = 0;
-    std::vector<RuntimeValue> m_captureStorage;
+    const ScriptFunction* m_function = nullptr;
+    const FunctionType* m_emptyType = nullptr;
+    ObjectFieldStorage m_fields;
 };
+
+using ClosureRef = Reference<Closure>;
 
 } // namespace nomad

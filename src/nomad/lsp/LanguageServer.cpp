@@ -4,6 +4,8 @@
 
 #include <nomad/lsp/SignatureHelp.hpp>
 
+#include <nomad/compiler/AccessPolicy.hpp>
+#include <nomad/compiler/CallableValidation.hpp>
 #include <nomad/compiler/Compiler.hpp>
 #include <nomad/compiler/CompilerContext.hpp>
 #include <nomad/compiler/Parser.hpp>
@@ -13,6 +15,8 @@
 #include <nomad/project/ProjectConfiguration.hpp>
 
 #include <nomad/script/CompositeType.hpp>
+#include <nomad/script/Hub.hpp>
+#include <nomad/script/Member.hpp>
 #include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 
@@ -59,6 +63,8 @@ struct ApiSymbol {
     NomadString valueType = {};
     NomadString receiverType = {};
     NomadString overloadKey = {};
+    bool staticMethod = false;
+    bool declaredHub = false;
 };
 
 struct ApiCatalogKey {
@@ -87,23 +93,53 @@ std::map<NomadPath, AnalysisGroup> collectAnalysisGroups(const LanguageDocuments
 NomadPath documentPath(const NomadString& uri);
 NomadString symbolValueType(const std::vector<ApiSymbol>& symbols, const NomadString& name);
 
+NomadString getCallableHelp(const Runtime& runtime, const Callable& callable) {
+    auto documentation = callable.getDoc();
+    if (documentation.empty()) {
+        if (const auto* script = callable.asScriptCallable()) {
+            documentation = "Defined in `" + script->getPath() + "`.";
+        }
+    }
+
+    for (const auto* parameter : getSourceCallParameters(runtime, callable.getParameters())) {
+        if (parameter->doc.empty()) {
+            continue;
+        }
+
+        documentation += "\n\n- `" + parameter->name + "`: ";
+        for (const auto character : parameter->doc) {
+            documentation += character;
+            if (character == '\n') {
+                documentation += "  ";
+            }
+        }
+    }
+
+    if (!callable.getReturnDoc().empty()) {
+        documentation += "\n\n**Returns**\n\n" + callable.getReturnDoc();
+    }
+
+    return documentation;
+}
+
 ApiSymbol createMethodSymbol(const Method& method) {
     const auto receiver = method.getClassType()->getTypeName();
-    auto signature = receiver + "." + method.getName();
-    auto documentation = method.getDoc();
-    if (const auto* script = method.asScriptCallable()) {
-        documentation = "Defined in `" + script->getPath() + "`.";
+    const auto* runtime = method.getClassType()->getRuntime();
+    auto signature = runtime->getDeclarationName(receiver) + "." + method.getShortName();
+    auto documentation = getCallableHelp(*runtime, method);
+    if (method.getReceiverType() == nullptr) {
+        documentation += "\n\nAuto-static method; callable through its type or an instance.";
     }
+
     for (const auto& parameter : method.getParameters()) {
-        const auto typeName = parameter.type ? parameter.type->getTypeName() : "unknown";
+        const auto typeName = parameter.type ? runtime->getDeclarationName(parameter.type->getSourceTypeName()) : "unknown";
         signature += " " + parameter.name + ":" + typeName;
-        if (!parameter.doc.empty()) documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;
     }
     auto overloadKey = signature;
     const auto* returnType = method.getReturnType();
-    signature += " -> " + (returnType ? returnType->getTypeName() : "unknown");
-    return {method.getName(), CompletionItemKind::Method, std::move(signature),
-        std::move(documentation), "", receiver, std::move(overloadKey)};
+    signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getSourceTypeName()) : "unknown");
+    return {method.getShortName(), CompletionItemKind::Method, std::move(signature),
+        std::move(documentation), "", receiver, std::move(overloadKey), method.getReceiverType() == nullptr};
 }
 
 std::unique_ptr<ModuleHost> createAnalysisSession(const AnalysisGroup& group, const NomadPath& path) {
@@ -160,15 +196,20 @@ ApiAnalysis analyzeApiSymbols(
         }
         break;
     }
+
     if (omitCurrentLine) {
         for (auto& script : batch.sources) {
-            if (script.source.sourceName != uri) continue;
+            if (script.source.sourceName != uri) {
+                continue;
+            }
+
             auto start = std::size_t{0};
             for (auto index = NomadIndex{1}; index < line; ++index) {
                 const auto newline = script.source.text.find('\n', start);
                 if (newline == NomadString::npos) break;
                 start = newline + 1;
             }
+
             const auto newline = script.source.text.find('\n', start);
             const auto end = newline == NomadString::npos ? script.source.text.size() : newline;
             std::fill(script.source.text.begin() + static_cast<std::ptrdiff_t>(start),
@@ -181,6 +222,13 @@ ApiAnalysis analyzeApiSymbols(
         return diagnostic.sourceName == uri && diagnostic.line == line &&
             diagnostic.severity == CompilerDiagnosticSeverity::Error;
     });
+    const auto* declaringType = runtime->createCompiler()->getDeclaringType(
+        runtime->getScriptCallableAtLine(uri, line)
+    );
+    const auto isVisibleDeclaration = [&](const NomadString& name) {
+        return runtime->canAccessDeclaration(name, uri) &&
+            runtime->resolveDeclarationName(runtime->getDeclarationName(name), uri) == name;
+    };
     std::vector<ApiSymbol> symbols;
     if (compositeMemberPosition) {
         symbols.push_back({"init", CompletionItemKind::Keyword, "init [name:Type ...]",
@@ -194,48 +242,114 @@ ApiAnalysis analyzeApiSymbols(
     std::vector<const Type*> types;
     runtime->getTypes(types);
     for (const auto* type : types) {
-        if (!type->isInternal()) {
-            symbols.push_back({type->getTypeName(), type->isStruct() ? CompletionItemKind::Struct : CompletionItemKind::Class,
-                type->getTypeName(), type->getDocumentation()});
+        const auto visibleType = runtime->getInaccessibleType(type, uri) == nullptr &&
+            isVisibleDeclaration(type->getTypeName());
+        const auto typeName = runtime->getDeclarationName(type->getSourceTypeName());
+        const auto* declaration = runtime->getDelegateDefinition(runtime->getDelegateId(type->getTypeName()));
+
+        if (visibleType && declaration != nullptr && declaration->callbackType == type) {
+            auto signature = "delegate " + typeName;
+
+            for (const auto& parameter : declaration->parameters) {
+                signature += " " + parameter.name + ":" + parameter.typeName;
+            }
+
+            const auto* returnType = declaration->callbackType->getReturnType();
+            
+            if (returnType != nullptr && !returnType->isVoid()) {
+                signature += " return " + returnType->getSourceTypeName();
+            }
+
+            symbols.push_back({typeName, CompletionItemKind::Function, signature, declaration->doc, type->getTypeName()});
+        } else if (!type->isInternal() && visibleType) {
+            symbols.push_back({typeName, type->isStruct() ? CompletionItemKind::Struct : CompletionItemKind::Class,
+                typeName, type->getDocumentation(), type->getTypeName()});
         }
         const auto* composite = type->asCompositeType();
-        if (composite == nullptr || type->isInternal()) continue;
+        if (composite == nullptr || type->isInternal() || !visibleType) continue;
+        for (const auto* variable : composite->getVariables()) {
+            if (!canAccessMember(*runtime, variable->getId(), declaringType, false, uri)) continue;
+            const auto* valueType = variable->getValueType();
+            const auto value = valueType ? valueType->getTypeName() : "unknown";
+            const auto modifier = variable->getVisibility() == MemberVisibility::Public &&
+                variable->getSetterVisibility() == MemberVisibility::Private ? "present " : "";
+            symbols.push_back({variable->getName(), CompletionItemKind::Variable,
+                modifier + typeName + "." + variable->getName() + ":" + runtime->getDeclarationName(value),
+                variable->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
+        }
         for (const auto* property : composite->getProperties()) {
-            if (property->asNativeProperty() != nullptr) continue;
+            if (
+                property->asNativeProperty() != nullptr ||
+                !canAccessMember(*runtime, property->getId(), declaringType, false, uri)
+            ) {
+                continue;
+            }
+
             const auto* valueType = property->getValueType();
             const auto value = valueType ? valueType->getTypeName() : "unknown";
             symbols.push_back({property->getName(), CompletionItemKind::Property,
-                type->getTypeName() + "." + property->getName() + ":" + value,
+                typeName + "." + property->getName() + ":" + runtime->getDeclarationName(value),
                 property->getDoc(), valueType ? value : NomadString{}, type->getTypeName()});
         }
         for (const auto* method : composite->getMethods()) {
-            if (method->asScriptMethod() == nullptr || method->getName() == composite->getInitializerName()) continue;
+            if (
+                method->asScriptMethod() == nullptr || 
+                method->getShortName().find('$') != NomadString::npos ||
+                !canAccessMember(*runtime, method->getId(), declaringType, false, uri)
+            ) {
+                continue;
+            }
+
             symbols.push_back(createMethodSymbol(*method));
         }
     }
     const auto functions = runtime->getNativeFunctions();
     for (const auto* function : functions) {
-        auto signature = function->getName();
-        auto documentation = function->getDoc();
-        for (const auto& parameter : function->getParameters()) {
+        const auto& lookupKey = runtime->getFunctionLookupKey(function->getId());
+        if (!isVisibleDeclaration(lookupKey) || lookupKey.find('$') != NomadString::npos) continue;
+        auto signature = function->getQualifiedName();
+        auto documentation = getCallableHelp(*runtime, *function);
+        for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
+            const auto& parameter = function->getParameters()[index];
             const auto shape = runtime->getParameterShape(parameter.type);
             if (shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
                 shape == ParameterShape::SourceLine) continue;
-            const auto typeName = parameter.getTypeName();
+            const auto typeName = function->getParameterTypeName(index);
             signature += " " + parameter.name + ":" + typeName;
-            if (!parameter.doc.empty()) {
-                documentation += "\n\n- `" + parameter.name + "`: " + parameter.doc;
-            }
         }
         signature += " -> " + function->getReturnTypeName();
-        symbols.push_back({function->getName(), CompletionItemKind::Function,
+        symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
             std::move(signature), std::move(documentation)});
     }
+    for (const auto* function : runtime->getNativeFunctionTemplates()) {
+        if (!isVisibleDeclaration(runtime->getFunctionLookupKey(function->getId()))) {
+            continue;
+        }
+
+        auto signature = function->getQualifiedName();
+        for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
+            const auto& parameter = function->getParameters()[index];
+            const auto shape = runtime->getParameterShape(parameter.type);
+            if (shape == ParameterShape::SourceFile || shape == ParameterShape::SourceFunction ||
+                shape == ParameterShape::SourceLine) {
+                continue;
+            }
+
+            signature += " " + parameter.name + ":" + function->getParameterTypeName(index);
+        }
+
+        signature += " -> " + function->getReturnTypeName();
+        symbols.push_back({function->getQualifiedName(), CompletionItemKind::Function,
+            std::move(signature), getCallableHelp(*runtime, *function)});
+    }
+
     for (auto id = runtime->getFirstConstantId(); id.isValid();
         id = runtime->getNextConstantId(id)) {
-        const auto& name = runtime->getConstantName(id);
+        const auto& registeredName = runtime->getConstantName(id);
+        if (!isVisibleDeclaration(registeredName)) continue;
+        const auto name = runtime->getDeclarationName(registeredName);
         symbols.push_back({name, CompletionItemKind::Constant,
-            name + ":" + runtime->getConstantType(id)->getTypeName(), ""});
+            name + ":" + runtime->getConstantType(id)->getTypeName(), runtime->getConstantDocumentation(id)});
     }
     for (auto id = runtime->getFirstDynamicVariableId(); id.isValid();
         id = runtime->getNextDynamicVariableId(id)) {
@@ -249,7 +363,9 @@ ApiAnalysis analyzeApiSymbols(
         const auto* context = runtime->getVariableContext(contextId);
         for (auto id = context->getFirstVariableId(); id.isValid();
             id = context->getNextVariableId(id)) {
-            const auto name = context->getVariableName(id);
+            const auto registeredName = context->getVariableName(id);
+            if (!isVisibleDeclaration(registeredName)) continue;
+            const auto name = runtime->getDeclarationName(registeredName);
             const auto* type = context->getVariableType(id);
             const auto typeName = type ? type->getTypeName() : "unknown";
             symbols.push_back({name, CompletionItemKind::Variable, name + ":" + typeName,
@@ -259,15 +375,26 @@ ApiAnalysis analyzeApiSymbols(
     std::vector<MemberReference> members;
     runtime->getNativeMembers(members);
     for (const auto id : members) {
+        if (!canAccessMember(*runtime, id, declaringType, false, uri)) continue;
         if (runtime->getMemberType(id) == MemberType::Property) {
-            const auto info = runtime->getNativePropertyInfo(id);
-            if (!info) {
+            const auto* property = runtime->getProperty(std::get<PropertyId>(id));
+            if (property == nullptr) {
                 throw std::runtime_error("Registered native property is unavailable");
             }
-            const auto receiver = info->classType->getTypeName();
-            const auto value = info->valueType->getTypeName();
-            symbols.push_back({info->name, CompletionItemKind::Property,
-                receiver + "." + info->name + ":" + value, info->doc, value, receiver});
+
+            // Accessor-backed properties are already collected with composite declarations.
+            if (property->asNativeProperty() == nullptr) {
+                continue;
+            }
+
+            const auto receiver = property->getOwnerType()->getTypeName();
+            const auto value = property->getValueType()->getTypeName();
+            const auto signature =
+                runtime->getDeclarationName(property->getOwnerType()->getSourceTypeName()) + "." +
+                property->getName() + ":" +
+                runtime->getDeclarationName(property->getValueType()->getSourceTypeName());
+            symbols.push_back({property->getName(), CompletionItemKind::Property,
+                signature, property->getDoc(), value, receiver});
         } else if (runtime->getMemberType(id) == MemberType::Method) {
             const auto* method = runtime->getNativeMemberMethod(id);
             if (method == nullptr) {
@@ -276,45 +403,92 @@ ApiAnalysis analyzeApiSymbols(
             symbols.push_back(createMethodSymbol(*method));
         }
     }
+
     std::vector<ScriptFunction*> scriptFunctions;
+
+    for (const auto* property : runtime->getTypeManager().getProperties()) {
+        if (property->getDeclaringHub() == nullptr || !isVisibleDeclaration(property->getName()) ||
+            !runtime->canAccessHubProperty(property->getId(), uri)) continue;
+        const auto name = runtime->getDeclarationName(property->getName());
+        const auto* valueType = property->getValueType();
+        const auto value = valueType != nullptr ? valueType->getTypeName() : "unknown";
+        symbols.push_back({name, CompletionItemKind::Property, name + ":" + runtime->getDeclarationName(value),
+            property->getDoc(), valueType != nullptr ? value : NomadString{}});
+    }
+
     runtime->getScriptFunctions(scriptFunctions);
     for (const auto* function : scriptFunctions) {
-        if (function->isNested() || function->getName().starts_with('$')) continue;
-        auto signature = function->getName();
+        if (
+            function->isNested() || 
+            function->getQualifiedName().starts_with('$') ||
+            runtime->isPropertyAccessor(function->getId()) ||
+            !isVisibleDeclaration(runtime->getFunctionLookupKey(function->getId()))
+        ) {
+            continue;
+        } 
+
+        const auto& name = function->getQualifiedName();
+        auto signature = name;
+
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             const auto parameterId = toNomadId(index);
-            signature += " " + function->getParameterName(parameterId) + ":" +
-                function->getParameterType(parameterId)->getTypeName();
+            signature += 
+                " " + 
+                function->getParameterName(parameterId) +
+                 ":" +
+                runtime->getDeclarationName(function->getParameterTypeName(index));
         }
+
         const auto* returnType = function->getReturnType();
-        signature += " -> " + (returnType ? returnType->getTypeName() : "unknown");
-        symbols.push_back({function->getName(), CompletionItemKind::Function,
-            std::move(signature), "Defined in `" + function->getPath() + "`."});
+        signature += " -> " + (returnType ? runtime->getDeclarationName(returnType->getSourceTypeName()) : "unknown");
+        symbols.push_back({
+            name, 
+            CompletionItemKind::Function,
+            std::move(signature), 
+            getCallableHelp(*runtime, *function)
+        });
     }
+
     std::set<NomadString> localNames;
+
     for (const auto* function = runtime->getScriptCallableAtLine(uri, line); function;
         function = runtime->getScriptCallable(function->getParentId())) {
         const auto addLocal = [&](const NomadString& name, const Type* type) {
-            if (name.empty() || name.find('@') != NomadString::npos) return;
-            if (!localNames.insert(name).second) return;
+            if (name.empty() || name.find('@') != NomadString::npos) {
+                return;
+            }
+
+            if (!localNames.insert(name).second) {
+                return;
+            }
+
             const auto typeName = type ? type->getTypeName() : "unknown";
             std::erase_if(symbols, [&](const auto& symbol) {
                 return symbol.receiverType.empty() && symbol.name == name;
             });
-            symbols.push_back({name, CompletionItemKind::Variable, name + ":" + typeName,
-                "Local to `" + function->getName() + "`.", type ? typeName : NomadString{}});
+
+            symbols.push_back({
+                name, 
+                CompletionItemKind::Variable, 
+                name + ":" + runtime->getDeclarationName(typeName),
+                "Local to `" + function->getQualifiedName() + "`.",
+                type ? typeName : NomadString{}
+            });
         };
+
         for (auto index = NomadIndex{0}; index < function->getVariableCount(); ++index) {
             addLocal(
                 function->getVisibleVariableName(VariableId{toNomadId(index)}),
                 function->getVariableType(VariableId{toNomadId(index)})
             );
         }
+
         for (auto index = NomadIndex{0}; index < function->getParameterCount(); ++index) {
             addLocal(function->getParameterName(toNomadId(index)), function->getParameterType(toNomadId(index)));
         }
-        if (function->getClassType() != nullptr) {
-            addLocal("this", function->getClassType());
+
+        if (function->getReceiverType() != nullptr) {
+            addLocal("this", function->getReceiverType());
         }
     }
     std::set<NomadString> namespaces;
@@ -323,9 +497,32 @@ ApiAnalysis analyzeApiSymbols(
         const auto separator = symbol.name.find('.');
         if (separator != NomadString::npos) namespaces.insert(symbol.name.substr(0, separator + 1));
     }
-    for (const auto& name : namespaces) {
-        symbols.push_back({name, CompletionItemKind::Module, name, "Symbol namespace."});
+
+    std::vector<const Hub*> hubs;
+    runtime->getHubs(hubs);
+    for (const auto* hub : hubs) {
+        if (isVisibleDeclaration(hub->getName())) {
+            namespaces.insert(runtime->getDeclarationName(hub->getName()) + ".");
+        }
     }
+
+    for (const auto& name : namespaces) {
+        const auto* hub = runtime->getHub(runtime->getHubId(name.substr(0, name.size() - 1)));
+        if (hub != nullptr) {
+            const auto signature = NomadString(hub->getMode() == HubMode::Opened ? "open hub " : "hub ") +
+                runtime->getDeclarationName(hub->getName());
+            symbols.push_back({
+                .name = name,
+                .kind = CompletionItemKind::Module,
+                .signature = signature,
+                .documentation = hub->getDocumentation(),
+                .declaredHub = true
+            });
+        } else {
+            symbols.push_back({name, CompletionItemKind::Module, name, "Symbol namespace."});
+        }
+    }
+
     json::value signatureHelp;
     if (signaturePrefix != nullptr) {
         signatureHelp = createSignatureHelp(*runtime, uri, line, *signaturePrefix, [&](const auto& name) {
@@ -834,19 +1031,43 @@ int runLanguageServer(
                             const auto receiver = separator == NomadString::npos
                                 ? NomadString{} : word.prefix.substr(0, separator);
                             const auto receiverType = symbolValueType(found->second, receiver);
+                            const auto typeQualified = std::ranges::any_of(found->second, [&](const auto& symbol) {
+                                return symbol.receiverType.empty() && symbol.name == receiver &&
+                                    (symbol.kind == CompletionItemKind::Class || symbol.kind == CompletionItemKind::Struct);
+                            });
                             auto namespacePrefix = false;
                             for (const auto& symbol : found->second) {
                                 if (!receiver.empty() && symbol.receiverType.empty() &&
                                     symbol.name.starts_with(receiver + ".")) namespacePrefix = true;
                             }
                             for (const auto& symbol : found->second) {
-                                if (symbol.name == "init" && symbol.kind == CompletionItemKind::Keyword &&
-                                    !word.firstWord) continue;
+                                if (
+                                    symbol.name == "init" &&
+                                    symbol.kind == CompletionItemKind::Keyword &&
+                                    !word.firstWord
+                                ) {
+                                    continue;
+                                }
+
                                 auto replacement = symbol.name;
+                                
                                 if (!symbol.receiverType.empty()) {
-                                    if (separator == NomadString::npos || namespacePrefix) continue;
-                                    if (!receiverType.empty() && symbol.receiverType != receiverType) continue;
-                                    if (!symbol.name.starts_with(word.prefix.substr(separator + 1))) continue;
+                                    if (separator == NomadString::npos || namespacePrefix) {
+                                        continue;
+                                    }
+
+                                    if (typeQualified && !symbol.staticMethod) {
+                                        continue;
+                                    }
+                                    
+                                    if (!receiverType.empty() && symbol.receiverType != receiverType) {
+                                        continue;
+                                    }
+
+                                    if (!symbol.name.starts_with(word.prefix.substr(separator + 1))) {
+                                        continue;
+                                    }
+
                                     replacement = receiver + "." + symbol.name;
                                 } else {
                                     if (!symbol.name.starts_with(word.prefix)) continue;
@@ -869,19 +1090,52 @@ int runLanguageServer(
                         const auto separator = word.name.rfind('.');
                         const auto receiverType = separator == NomadString::npos ? NomadString{}
                             : symbolValueType(found->second, word.name.substr(0, separator));
+                        const auto typeQualified = separator != NomadString::npos &&
+                            std::ranges::any_of(found->second, [&](const auto& symbol) {
+                                return symbol.receiverType.empty() && symbol.name == word.name.substr(0, separator) &&
+                                    (symbol.kind == CompletionItemKind::Class || symbol.kind == CompletionItemKind::Struct);
+                            });
                         for (const auto& symbol : found->second) {
-                            if (symbol.name == "init" && symbol.kind == CompletionItemKind::Keyword &&
-                                !word.firstWord) continue;
+                            if (
+                                symbol.name == "init" &&
+                                symbol.kind == CompletionItemKind::Keyword &&
+                                !word.firstWord
+                            ) {
+                                continue;
+                            }
                             if (!symbol.receiverType.empty()) {
+                                if (typeQualified && !symbol.staticMethod) {
+                                    continue;
+                                }
+
                                 if (receiverType != symbol.receiverType ||
-                                    symbol.name != word.name.substr(separator + 1)) continue;
-                            } else if (symbol.name != word.name) continue;
-                            if (!markdown.empty()) markdown += "\n\n---\n\n";
+                                    symbol.name != word.name.substr(separator + 1)) {
+                                        continue;
+                                    }
+                            } else if (
+                                symbol.name != word.name &&
+                                !(symbol.declaredHub && symbol.name == word.name + ".")
+                            ) {
+                                continue;
+                            }
+
+                            if (!markdown.empty()) {
+                                markdown += "\n\n---\n\n";
+                            }
+
                             markdown += stringField(symbolDocumentation(symbol), "value");
                         }
                         if (!markdown.empty()) {
-                            result = json::object{{"contents", {{"kind", "markdown"}, {"value", markdown}}},
-                                {"range", word.range}};
+                            result = json::object{
+                                {
+                                    "contents", 
+                                    {
+                                        { "kind", "markdown" }, 
+                                        { "value", markdown }
+                                    }
+                                },
+                                { "range", word.range }
+                            };
                         }
                     }
                     sendMessage(output, {{"jsonrpc", "2.0"}, {"id", id}, {"result", std::move(result)}});

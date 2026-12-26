@@ -18,6 +18,7 @@ validation:
 nav:
   - Getting started: index.md
   - Language: language.md
+  - Naming conventions: naming-conventions.md
   - C++ embedding: embedding.md
   - Engine API: engine-api.md
   - Sprites: sprites.md
@@ -32,6 +33,7 @@ nav:
       - Logging: nomad-log.md
       - Operating system: nomad-os.md
       - System: nomad-system.md
+      - Testing: nomad-test.md
       - Game: nomad-game.md
   - Building from source: building.md
   - Contributing documentation: documentation.md

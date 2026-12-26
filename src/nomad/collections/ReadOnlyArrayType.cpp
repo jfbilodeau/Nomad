@@ -17,6 +17,10 @@ ReadOnlyArrayType::ReadOnlyArrayType(
     ArrayType(runtime, id, std::move(name), mode, elementType, dimensionCount, true)
 {}
 
+NomadString ReadOnlyArrayType::getSourceTypeName() const {
+    return getTypeName();
+}
+
 ArrayObject* ReadOnlyArrayType::createEmptyArray() const {
     switch (getDimensionCount()) {
     case 1: return new Array1dObject(getElementType());

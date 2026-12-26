@@ -4,6 +4,9 @@
 
 #include <nomad/compiler/Compiler.hpp>
 
+#include <nomad/script/Runtime.hpp>
+#include <nomad/script/VirtualMachine.hpp>
+
 #include <utility>
 
 namespace nomad::generated::log {
@@ -45,8 +48,8 @@ const nomad::BindingClass& contract0() {
 
 } // namespace
 
-log_FileSinkConfiguration::log_FileSinkConfiguration(nomad::ScriptBindings& bindings, nomad::NomadObject* object) :
-    nomad::ScriptBindingObject(bind(bindings), object) {
+log_FileSinkConfiguration::log_FileSinkConfiguration(nomad::VirtualMachine& machine, nomad::NomadObject* object) :
+    nomad::ScriptBindingObject(bind(*machine.getRuntime()), object) {
 }
 
 log_FileSinkConfiguration::log_FileSinkConfiguration(nomad::ScriptBindingObject binding) :
@@ -57,12 +60,12 @@ nomad::TypeReference log_FileSinkConfiguration::typeReference() {
     return {"log.FileSinkConfiguration"};
 }
 
-const nomad::ScriptClassBinding& log_FileSinkConfiguration::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getClassBinding(contract0());
+const nomad::ScriptClassBinding& log_FileSinkConfiguration::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getClassBinding(contract0());
 }
 
-log_FileSinkConfiguration log_FileSinkConfiguration::create(nomad::ScriptBindings& bindings, nomad::VirtualMachine& machine) {
-    return log_FileSinkConfiguration(nomad::ScriptBindingObject::construct(bind(bindings), machine));
+log_FileSinkConfiguration log_FileSinkConfiguration::create(nomad::VirtualMachine& machine) {
+    return log_FileSinkConfiguration(nomad::ScriptBindingObject::construct(bind(*machine.getRuntime()), machine));
 }
 
 nomad::NomadBoolean log_FileSinkConfiguration::getActive() const {
@@ -163,8 +166,8 @@ const nomad::BindingClass& contract1() {
 
 } // namespace
 
-log_SinkConfiguration::log_SinkConfiguration(nomad::ScriptBindings& bindings, nomad::NomadObject* object) :
-    nomad::ScriptBindingObject(bind(bindings), object) {
+log_SinkConfiguration::log_SinkConfiguration(nomad::VirtualMachine& machine, nomad::NomadObject* object) :
+    nomad::ScriptBindingObject(bind(*machine.getRuntime()), object) {
 }
 
 log_SinkConfiguration::log_SinkConfiguration(nomad::ScriptBindingObject binding) :
@@ -175,12 +178,12 @@ nomad::TypeReference log_SinkConfiguration::typeReference() {
     return {"log.SinkConfiguration"};
 }
 
-const nomad::ScriptClassBinding& log_SinkConfiguration::bind(nomad::ScriptBindings& bindings) {
-    return bindings.getClassBinding(contract1());
+const nomad::ScriptClassBinding& log_SinkConfiguration::bind(nomad::Runtime& runtime) {
+    return runtime.getScriptBindings().getClassBinding(contract1());
 }
 
-log_SinkConfiguration log_SinkConfiguration::create(nomad::ScriptBindings& bindings, nomad::VirtualMachine& machine) {
-    return log_SinkConfiguration(nomad::ScriptBindingObject::construct(bind(bindings), machine));
+log_SinkConfiguration log_SinkConfiguration::create(nomad::VirtualMachine& machine) {
+    return log_SinkConfiguration(nomad::ScriptBindingObject::construct(bind(*machine.getRuntime()), machine));
 }
 
 nomad::NomadBoolean log_SinkConfiguration::getActive() const {
@@ -215,6 +218,35 @@ DeferredTypes deferTypes(nomad::Compiler& compiler) {
         compiler.deferType(log_FileSinkConfiguration::typeReference()),
         compiler.deferType(log_SinkConfiguration::typeReference()),
     };
+}
+
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
+namespace {
+
+nomad::Runtime* s_moduleRuntime = nullptr;
+
+} // namespace
+#endif
+
+void registerBindings(nomad::Runtime& runtime) {
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
+    if (s_moduleRuntime != nullptr && s_moduleRuntime != &runtime) {
+        throw nomad::NomadException("Generated module bindings already belong to another runtime");
+    }
+#endif
+
+    (void)log_FileSinkConfiguration::bind(runtime);
+    (void)log_SinkConfiguration::bind(runtime);
+
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
+    s_moduleRuntime = &runtime;
+#endif
+}
+
+void releaseBindings() noexcept {
+#if !defined(NOMAD_EMBEDDED_BINDINGS)
+    s_moduleRuntime = nullptr;
+#endif
 }
 
 } // namespace nomad::generated::log

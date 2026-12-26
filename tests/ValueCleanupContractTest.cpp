@@ -16,7 +16,8 @@ int main(int argumentCount, char* arguments[]) {
     const auto testCase = std::string_view{arguments[1]};
     const auto terminate = [] { std::_Exit(86); };
     try {
-        nomad::Runtime runtime;
+        const auto runtimeOwner = nomad::Runtime::create();
+        auto& runtime = *runtimeOwner;
         if (testCase == "deferred-free") {
             const nomad::DeferredType type(&runtime, {"Unresolved"});
             std::set_terminate(terminate);
@@ -25,8 +26,8 @@ int main(int argumentCount, char* arguments[]) {
             const auto id = runtime.registerStruct("Unfinalized");
             const auto* type = runtime.getTypeByName("Unfinalized")->asStructType();
             if (testCase == "failed-layout-fields") {
-                if (runtime.getTypeManager().registerScriptStructProperty(id, "prefix", runtime.getIntegerType()).isInvalid() ||
-                    runtime.getTypeManager().registerScriptStructProperty(id, "cycle", type).isInvalid()) {
+                if (runtime.getTypeManager().registerScriptStructVariable(id, "prefix", runtime.getIntegerType()).isInvalid() ||
+                    runtime.getTypeManager().registerScriptStructVariable(id, "cycle", type).isInvalid()) {
                     std::fputs("Failed to prepare cyclic layout\n", stderr);
                     return 2;
                 }

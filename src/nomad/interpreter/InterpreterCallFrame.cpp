@@ -154,7 +154,8 @@ InterpreterCallFrame::InterpreterCallFrame(
         *closure.getFunction(),
         closure.getFunction()->getReturnType(),
         nullptr,
-        addArgumentSlots(arguments.size(), getCaptureSlotCount(closure))
+        addArgumentSlots(arguments.size(), getCaptureSlotCount(closure)),
+        false
     )
 {
     const auto* function = closure.getFunction();
@@ -177,10 +178,12 @@ InterpreterCallFrame::InterpreterCallFrame(
     const Callable& callable,
     const Type* resultType,
     RuntimeValue* receiverStorage,
-    const NomadIndex argumentSlotCount
+    const NomadIndex argumentSlotCount,
+    const bool ownsScalarResult
 ):
     m_machine(machine),
     m_resultType(resultType),
+    m_ownsScalarResult(ownsScalarResult),
     m_savedResult(machine.getResult()),
     m_savedIntermediate(machine.getIntermediate())
 {
@@ -226,12 +229,41 @@ InterpreterCallFrame::InterpreterCallFrame(
     m_machine.setIntermediate(RuntimeValue{});
 }
 
+InterpreterCallFrame::InterpreterCallFrame(
+    VirtualMachine& machine,
+    const Closure& closure,
+    const NomadIndex parameterOffset
+):
+    InterpreterCallFrame(
+        machine,
+        *closure.getFunction(),
+        closure.getFunction()->getReturnType(),
+        nullptr,
+        closure.getFunction()->getParameterStorageSize(),
+        false
+    )
+{
+    copyCaptures(closure);
+    const auto* function = closure.getFunction();
+    const auto explicitCount = function->getParameterCount() - closure.getCaptureCount();
+    for (auto index = explicitCount; index > 0; --index) {
+        const auto* type = function->getParameterType(toNomadId(index - 1));
+        copyArgument(
+            *type,
+            machine.getParameterStorage(
+                parameterOffset + function->getParameterOffset(toNomadId(index - 1)),
+                type->getSize()
+            )
+        );
+    }
+}
+
 InterpreterCallFrame::~InterpreterCallFrame() {
     if (m_resultType->isStruct()) {
         if (m_resultStorage != nullptr) {
             m_resultType->freeValue(m_resultStorage.get());
         }
-    } else {
+    } else if (m_ownsScalarResult) {
         m_resultType->freeValue(&m_machine.getResult());
     }
 

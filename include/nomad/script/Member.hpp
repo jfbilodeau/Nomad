@@ -4,13 +4,14 @@
 
 #include <nomad/script/Callable.hpp>
 #include <nomad/script/Property.hpp>
+#include <nomad/script/Variable.hpp>
 
 #include <variant>
 #include <vector>
 
 namespace nomad {
 
-using MemberReference = std::variant<PropertyId, CallableId>;
+using MemberReference = std::variant<MemberVariableId, PropertyId, CallableId>;
 
 inline std::ostream& operator<<(std::ostream& output, const MemberReference& member) {
     return std::visit([&output](const auto id) -> std::ostream& { return output << id; }, member);
@@ -18,8 +19,14 @@ inline std::ostream& operator<<(std::ostream& output, const MemberReference& mem
 
 enum class MemberType {
     Unknown = 1,
+    Variable,
     Property,
     Method,
+};
+
+enum class MemberVisibility {
+    Public = 1,
+    Private
 };
 
 struct MemberSignature {

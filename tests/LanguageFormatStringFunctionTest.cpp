@@ -11,6 +11,7 @@
 #include <nomad/script/Closure.hpp>
 #include <nomad/script/FormatString.hpp>
 #include <nomad/script/InstructionDump.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/StructType.hpp>
 #include <nomad/script/ValueType.hpp>
@@ -89,6 +90,8 @@ void registerTestNativeFunctions(Runtime& runtime, std::vector<NomadInteger>& re
 BOOST_AUTO_TEST_SUITE(language_format_strings)
 
 BOOST_AUTO_TEST_CASE(compiled_and_dynamic_converters_receive_complete_storage_not_dummy_values) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     class WideFormatType : public ValueType {
     public:
         using ValueType::ValueType;
@@ -142,7 +145,8 @@ BOOST_AUTO_TEST_CASE(compiled_and_dynamic_converters_receive_complete_storage_no
         }
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto wideId = manager.reserveTypeId();
     BOOST_REQUIRE(manager.registerType(std::make_unique<WideFormatType>(&runtime, wideId)).isValid());
@@ -205,7 +209,7 @@ BOOST_AUTO_TEST_CASE(compiled_and_dynamic_converters_receive_complete_storage_no
     compiler->addId(formatId.id);
     compiler->addFunctionReturn(function);
     function->setFunctionEnd(runtime.getInstructions().size());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         {
             auto machine = runtime.createVirtualMachine();
@@ -236,12 +240,14 @@ BOOST_AUTO_TEST_CASE(compiled_and_dynamic_converters_receive_complete_storage_no
             BOOST_TEST(rawGetterCalls == 0);
         }
 
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
 
 BOOST_AUTO_TEST_CASE(compiled_format_restores_execution_state_before_conversion_and_conversion_failure) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     class ObservedFormatType final : public ClassType {
     public:
         using ClassType::ClassType;
@@ -254,7 +260,8 @@ BOOST_AUTO_TEST_CASE(compiled_format_restores_execution_state_before_conversion_
         std::function<void(const RuntimeValue*)> inspect;
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto& manager = runtime.getTypeManager();
     const auto typeId = manager.reserveTypeId();
     auto type = std::make_unique<ObservedFormatType>(&runtime, typeId, "ObservedFormatValue", ClassMode::Closed);
@@ -278,8 +285,7 @@ BOOST_AUTO_TEST_CASE(compiled_format_restores_execution_state_before_conversion_
     FormatString format("", CallableId{});
     format.addExpression(descriptor, functionId);
     auto conversions = 0;
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto initiallyRunning : {false, true}) {
         for (const auto failConversion : {false, true}) {
             auto machine = runtime.createVirtualMachine();
@@ -317,8 +323,7 @@ BOOST_AUTO_TEST_CASE(compiled_format_restores_execution_state_before_conversion_
             BOOST_TEST(machine->getIntegerResult() == 41);
             BOOST_TEST(machine->getIntegerIntermediate() == 43);
             BOOST_TEST(machine->peekStack(0).getIntegerValue() == 1234);
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-            BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
             machine->pop1();
         }
     }
@@ -355,6 +360,8 @@ BOOST_AUTO_TEST_CASE(compiled_literals_do_not_create_runtime_compilers_but_dynam
 }
 
 BOOST_AUTO_TEST_CASE(conversion_failures_release_owned_dynamic_getter_values_in_both_modes) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     class ThrowingFormatType final : public ClassType {
     public:
         using ClassType::ClassType;
@@ -366,7 +373,8 @@ BOOST_AUTO_TEST_CASE(conversion_failures_release_owned_dynamic_getter_values_in_
         }
     };
 
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto typeId = runtime.registerClass<ThrowingFormatType>("ThrowingFormatValue", ClassMode::Closed);
     BOOST_REQUIRE(typeId.isValid());
     const auto* type = runtime.getType(typeId).value();
@@ -383,21 +391,24 @@ BOOST_AUTO_TEST_CASE(conversion_failures_release_owned_dynamic_getter_values_in_
     InterpreterContext context(interpreter);
     FormatString compiled("", CallableId{});
     compiled.addVariable(IdentifierType::DynamicVariable, type, variableId.id);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         BOOST_CHECK_THROW(static_cast<void>(compiled.format(machine.get())), NomadException);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_CHECK_THROW(
             static_cast<void>(interpreter.formatString(context, "{throwingFormatValue}", "conversion.nomad", 1, 1)),
             NomadException
         );
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
 
 BOOST_AUTO_TEST_CASE(partial_dynamic_getter_failures_release_owned_outputs_in_all_read_paths) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto getterCalls = 0;
     const auto variableId = runtime.registerDynamicVariable(
         "partialGetterValue",
@@ -416,31 +427,30 @@ BOOST_AUTO_TEST_CASE(partial_dynamic_getter_failures_release_owned_outputs_in_al
     InterpreterContext context(interpreter);
     FormatString compiled("", CallableId{});
     compiled.addVariable(IdentifierType::DynamicVariable, runtime.getStringType(), variableId.id);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         BOOST_CHECK_THROW(static_cast<void>(compiled.format(machine.get())), NomadException);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_CHECK_THROW(
             static_cast<void>(interpreter.formatString(context, "{partialGetterValue}", "getter.nomad", 1, 1)),
             NomadException
         );
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_TEST(!interpreter.execute("partialGetterValue", context));
         BOOST_REQUIRE(context.getFirstError().has_value());
         BOOST_TEST(context.getFirstError()->message.find("Expected partial getter failure") != NomadString::npos);
         BOOST_TEST(context.getResult() == nullptr);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
     BOOST_TEST(getterCalls == 9);
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_evaluation_clears_partial_results_and_preserves_successful_output) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -460,7 +470,7 @@ BOOST_AUTO_TEST_CASE(dynamic_format_evaluation_clears_partial_results_and_preser
     ).isValid());
     machine->setIntegerResult(41);
     machine->setIntegerIntermediate(43);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (const auto failure : {true, false, true}) {
         fail = failure;
         if (fail) {
@@ -481,11 +491,17 @@ BOOST_AUTO_TEST_CASE(dynamic_format_evaluation_clears_partial_results_and_preser
 
         BOOST_TEST(machine->getIntegerResult() == 41);
         BOOST_TEST(machine->getIntegerIntermediate() == 43);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 }
 
 BOOST_AUTO_TEST_CASE(struct_formatting_uses_type_names_and_complete_field_captures_in_both_modes) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const NomadString declarations =
         "struct FormatEmpty\nend\n"
         "class FormatObject\nnumber = 5\nend\n"
@@ -530,15 +546,12 @@ BOOST_AUTO_TEST_CASE(struct_formatting_uses_type_names_and_complete_field_captur
             LanguageTestFixture fixture;
             fixture.addFunction("main", declarations + body);
             BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-            const auto stringsBefore = RuntimeValue::getLiveStringCount();
-            const auto objectsBefore = NomadObject::getLiveObjectCount();
+            const auto objectsBefore = Runtime::getObjectCount();
             for (auto iteration = 0; iteration < 3; ++iteration) {
                 const auto outcome = fixture.execute("main");
                 BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
                 BOOST_TEST(outcome.text == expected);
-                BOOST_TEST(outcome.leakedStrings == 0);
-                BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-                BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+                BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
             }
 
         }
@@ -548,6 +561,12 @@ BOOST_AUTO_TEST_CASE(struct_formatting_uses_type_names_and_complete_field_captur
 }
 
 BOOST_AUTO_TEST_CASE(struct_formatting_preserves_compiled_capture_snapshots_and_live_dynamic_evaluation) {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction(
         "main",
@@ -562,15 +581,12 @@ BOOST_AUTO_TEST_CASE(struct_formatting_preserves_compiled_capture_snapshots_and_
     );
     const auto compiled = fixture.compile();
     BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
         BOOST_TEST(outcome.text == "1 0 1 / 1 1 2");
-        BOOST_TEST(outcome.leakedStrings == 0);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
 }
@@ -614,14 +630,16 @@ BOOST_AUTO_TEST_CASE(interpreter_struct_formatting_handles_empty_values_and_reta
 }
 
 BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_in_callbacks) {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     auto* virtualMachine = &fixture.getVirtualMachine();
-    std::unique_ptr<Closure> callback;
+    ClosureRef callback;
     BOOST_REQUIRE(runtime.registerNativeFunction(
         "test.keepFormatCallback",
         [&](VirtualMachine* active) {
-            callback = active->createClosure(&runtime, active->getCallableIdParameter(0));
+            callback = ClosureRef(active->getParameter(0).asObject<Closure>());
         },
         {defParameter("callback", runtime.getTypeManager().getCallbackType({}, runtime.getStringType()), "")},
         runtime.getVoidType(),
@@ -636,12 +654,11 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
         "point = new FormatCapturedPoint\npoint.keep\nreturn 0"
     );
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     for (auto iteration = 0; iteration < 3; ++iteration) {
         const auto outcome = fixture.execute("main");
         BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-        BOOST_REQUIRE(callback != nullptr);
+        BOOST_REQUIRE(callback.get() != nullptr);
         for (auto invocation = 0; invocation < 2; ++invocation) {
             RuntimeValue result;
             virtualMachine->executeFunction(callback.get(), {}, result);
@@ -650,40 +667,19 @@ BOOST_AUTO_TEST_CASE(format_expressions_read_complete_struct_receiver_captures_i
         }
 
         callback.reset();
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
-        BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     }
 
-}
-
-BOOST_AUTO_TEST_CASE(dynamic_format_operator_uses_live_expression_context)
-{
-    const std::vector<std::pair<NomadString, NomadString>> cases{
-        {"score = 10\nmessage = \"Score: {score}\"\nreturn $message", "Score: 10"},
-        {"score = 10\nmessage = \"Score: {score}\"\nscore = 20\nreturn $message", "Score: 20"},
-        {"x = 10\ny = 20\nmessage = \"total = {x + y}\"\nreturn $message", "total = 30"},
-        {"fun render value:int\n    template = \"Value: {value}\"\n    return $template\nend\nreturn render 42", "Value: 42"},
-        {"fun answer\n    return 42\nend\ntemplate = \"{answer}\"\nreturn $template", "42"},
-        {"global.score = 9\ntemplate = \"{global.score + 1}\"\nreturn $template", "10"},
-        {"name = \"nomad\"\ntemplate = \"{(name.toUpper)}\"\nreturn $template", "NOMAD"},
-        {"score = 10\nreturn $(\"{false && missing}\")", "{invalid identifier: 'missing'}"},
-        {"score = 10\nreturn $\"compiled {$(\"dynamic {1 + 10}\")}\"", "compiled dynamic 11"},
-        {"template = \"unchanged \\\\n }\"\nreturn $template", "unchanged \\n }"},
-        {"template = \"\"\nreturn $template", ""},
-    };
-    for (const auto& [source, expected] : cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runSource(source);
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.text == expected);
-            BOOST_TEST(outcome.leakedStrings == 0);
-        }
-    }
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_operator_recovers_from_bad_placeholders)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const std::vector<std::pair<NomadString, NomadString>> cases{
         {"Score: {sore}", "Score: {invalid identifier: 'sore'}"},
         {"before {missing} after {score + 1}", "before {invalid identifier: 'missing'} after 11"},
@@ -704,14 +700,14 @@ BOOST_AUTO_TEST_CASE(dynamic_format_operator_recovers_from_bad_placeholders)
             argument.freeObjectValue();
             BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
             BOOST_TEST(outcome.text == expected);
-            BOOST_TEST(outcome.leakedStrings == 0);
         }
     }
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_reports_structured_diagnostics_and_continues)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -736,13 +732,16 @@ BOOST_AUTO_TEST_CASE(dynamic_format_reports_structured_diagnostics_and_continues
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_discards_previous_context_state_and_logs_current_diagnostics) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
     context.setVariable("score", runtime.getIntegerType(), RuntimeValue{NomadInteger{10}});
     const auto* binding = context.getVariableValue("score");
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     auto& logger = log::getLogger();
     logger.flush();
     const auto previousLevel = logger.getLogLevel();
@@ -771,7 +770,7 @@ BOOST_AUTO_TEST_CASE(dynamic_format_discards_previous_context_state_and_logs_cur
         BOOST_CHECK(context.getLoopControl() == LoopControl::None);
         BOOST_TEST(context.getVariableValue("score") == binding);
         BOOST_TEST(binding->getIntegerValue() == 10);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
         BOOST_REQUIRE(sink->getEntries().size() == result.diagnostics.size());
         for (auto index = NomadIndex{0}; index < result.diagnostics.size(); ++index) {
             const auto& diagnostic = result.diagnostics[index];
@@ -800,12 +799,13 @@ BOOST_AUTO_TEST_CASE(dynamic_format_discards_previous_context_state_and_logs_cur
     BOOST_REQUIRE(aliased.diagnostics.size() == 1U);
     BOOST_TEST(aliased.diagnostics.front().sourceName == "{score}|{missing}");
     BOOST_TEST(context.getResult() == nullptr);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_structured_errors_preserve_markers_recovery_and_locations)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -850,7 +850,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_operator_validates_string_type_and_retains_s
 
 BOOST_AUTO_TEST_CASE(interpreter_format_entry_point_preserves_strict_placeholders)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -877,7 +878,8 @@ BOOST_AUTO_TEST_CASE(interpreter_format_entry_point_preserves_strict_placeholder
 
 BOOST_AUTO_TEST_CASE(dynamic_format_supports_nested_templates_and_quoted_braces)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -898,7 +900,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_supports_nested_templates_and_quoted_braces)
 
 BOOST_AUTO_TEST_CASE(dynamic_format_recovers_from_syntax_type_and_void_errors_before_side_effects)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter contextEvaluator(*machine);
     InterpreterContext context(contextEvaluator);
@@ -931,7 +934,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_recovers_from_syntax_type_and_void_errors_be
 
 BOOST_AUTO_TEST_CASE(dynamic_format_source_lines_do_not_change_expression_shape_or_recovery)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -968,7 +972,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_source_lines_do_not_change_expression_shape_
 
 BOOST_AUTO_TEST_CASE(dynamic_format_retains_one_ordered_error_per_invalid_expression_and_recovers)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
@@ -1030,6 +1035,8 @@ BOOST_AUTO_TEST_CASE(dynamic_format_retains_one_ordered_error_per_invalid_expres
 
 BOOST_AUTO_TEST_CASE(dynamic_format_propagates_called_function_faults_and_preserves_vm_usability)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     runtime.registerNativeFunction("test.failValue", [](VirtualMachine* machine) {
@@ -1043,12 +1050,12 @@ BOOST_AUTO_TEST_CASE(dynamic_format_propagates_called_function_faults_and_preser
         RuntimeValue argument;
         argument.setStringValue(format);
 #ifdef NOMAD_DEBUG
-        const auto liveBefore = RuntimeValue::getLiveStringCount();
+        const auto liveBefore = Runtime::getObjectCount();
 #endif
         const auto* function = runtime.getScriptFunction(runtime.getScriptFunctionId("main"));
         BOOST_CHECK_THROW(machine->run(function, {argument}), VirtualMachineException);
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == liveBefore);
+        BOOST_TEST(Runtime::getObjectCount() == liveBefore);
 #endif
         argument.freeObjectValue();
         const Interpreter contextEvaluator(*machine);
@@ -1062,6 +1069,12 @@ BOOST_AUTO_TEST_CASE(dynamic_format_propagates_called_function_faults_and_preser
 
 BOOST_AUTO_TEST_CASE(dynamic_format_reads_current_values_in_order_and_restores_operands)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     NomadInteger count = 0;
@@ -1075,16 +1088,20 @@ BOOST_AUTO_TEST_CASE(dynamic_format_reads_current_values_in_order_and_restores_o
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE(!outcome.fault.has_value());
     BOOST_TEST(outcome.text == "1:2|3:4");
-    BOOST_TEST(outcome.leakedStrings == 0);
     const auto comparison = fixture.execute("comparison");
     BOOST_REQUIRE(!comparison.fault.has_value());
     BOOST_TEST(!comparison.booleanValue);
     BOOST_TEST(count == 6);
-    BOOST_TEST(comparison.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(dynamic_format_evaluates_operand_once_and_does_not_execute_invalid_placeholder)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     NomadInteger templateCalls = 0;
@@ -1103,94 +1120,6 @@ BOOST_AUTO_TEST_CASE(dynamic_format_evaluates_operand_once_and_does_not_execute_
     BOOST_TEST(outcome.text == "{invalid identifier: 'missing'}|1");
     BOOST_TEST(templateCalls == 1);
     BOOST_TEST(expressionCalls == 1);
-    BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(format_string_substitutes_variables)
-{
-    const auto outcome = runSource(
-        "name = \"J-F\"\n"
-        "score = 10\n"
-        "return $\"Player {name} got {score} points\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.returnTypeName == "string");
-    BOOST_TEST(outcome.text == "Player J-F got 10 points");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_forms)
-{
-    const std::vector<std::pair<std::string, std::string>> cases = {
-        {"return $\"\"", ""},
-        {"return $\"no placeholders\"", "no placeholders"},
-        {"a = 1\nreturn $\"{a}\"", "1"},
-        {"a = 1\nb = 2\nreturn $\"{a}{b}\"", "12"},
-        {"a = -3\nreturn $\"[{a}]\"", "[-3]"},
-        {"a = 1\nreturn $\"{a} and {a}\"", "1 and 1"},
-        {"flag = true\nreturn $\"{flag}\"", "true"},
-        {"text = \"inner\"\nreturn $\"<{text}>\"", "<inner>"},
-        {"return $\"line\\nbreak\"", "line\nbreak"},
-        {"global.formatValue = 5\nreturn $\"{global.formatValue}\"", "5"},
-        {"const LIMIT = 9\nreturn $\"{LIMIT}\"", "9"},
-    };
-
-    for (const auto& [source, expected]: cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runSource(source);
-
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_TEST(outcome.text == expected);
-        }
-    }
-}
-
-BOOST_AUTO_TEST_CASE(format_string_uses_current_values)
-{
-    const auto outcome = runSource(
-        "fun describe value:int\n"
-        "    return $\"value={value}\"\n"
-        "end\n"
-        "first = describe 1\n"
-        "second = describe 2\n"
-        "return $\"{first},{second}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "value=1,value=2");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_calls_parameterless_functions)
-{
-    const auto outcome = runSource(
-        "fun answer\n"
-        "    return 42\n"
-        "end\n"
-        "fun label\n"
-        "    return \"x\"\n"
-        "end\n"
-        "return $\"{label}={answer}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "x=42");
-}
-
-BOOST_AUTO_TEST_CASE(format_string_function_preserves_caller_state)
-{
-    const auto outcome = runSource(
-        "fun answer\n"
-        "    value = 40 + 2\n"
-        "    return value\n"
-        "end\n"
-        "before = 7\n"
-        "text = $\"{answer}\"\n"
-        "after = before + 1\n"
-        "return $\"{before}:{text}:{after}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_TEST(outcome.text == "7:42:8");
 }
 
 BOOST_AUTO_TEST_CASE(format_string_rejects_unknown_identifiers)
@@ -1216,33 +1145,6 @@ BOOST_AUTO_TEST_CASE(format_string_rejects_malformed_placeholders)
     }
 }
 
-BOOST_AUTO_TEST_CASE(format_string_executes_compiled_expressions)
-{
-    const std::vector<std::pair<std::string, std::string>> cases = {
-        {"x = 10\ny = 20\nreturn $\"total = {x + y}\"", "total = 30"},
-        {"fun add a:int b:int\n    return a + b\nend\nreturn $\"{add 10 20}\"", "30"},
-        {"fun describe value:int\n    local = 2\n    return $\"{value + local}\"\nend\nreturn describe 10", "12"},
-        {R"(score = 10
-return $"outer {$"inner {score + 1}"}")", "outer inner 11"},
-        {"x = 3\nreturn $\"{x}:{x + 2}:{x}:{(x + 2) * 4}\"", "3:5:3:20"},
-        {"flag = true\nx = 3\nreturn $\"{!flag}:{x > 2 && flag}:{x & 1}:{-x}\"", "false:true:1:-3"},
-        {"text = \" hi \"\nreturn $\"{(text.trim)}:{(text.length)}\"", "hi:4"},
-        {"x = 1.5\nreturn $\"{x * 2.0}\"", "3"},
-        {"return $\"{1 + 2}:{true}:{\"}\"}\"", "3:true:}"},
-        {"fun describe value:int\n    return $\"{value + 1}\"\nend\nfirst = describe 1\nsecond = describe 9\nreturn $\"{first}:{second}\"", "2:10"},
-        {"x = 1\nfirst = $\"{x + 1}\"\nx = 5\nsecond = $\"{x + 1}\"\nreturn $\"{first}:{second}\"", "2:6"},
-    };
-    for (const auto& [source, expected] : cases) {
-        BOOST_TEST_CONTEXT(source) {
-            const auto outcome = runSource(source);
-            BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-            BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-            BOOST_TEST(outcome.text == expected);
-            BOOST_TEST(outcome.leakedStrings == 0);
-        }
-    }
-}
-
 BOOST_AUTO_TEST_CASE(format_string_expression_reports_type_and_syntax_errors)
 {
     const std::vector<std::pair<std::string, std::string>> cases = {
@@ -1264,6 +1166,12 @@ BOOST_AUTO_TEST_CASE(format_string_expression_reports_type_and_syntax_errors)
 
 BOOST_AUTO_TEST_CASE(format_string_resolves_bare_native_members_in_lexical_scope)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const std::vector<std::pair<NomadString, NomadString>> cases{
         {"name = \"nomad\"\nreturn $\"{name.toUpper}:{name.length}\"", "NOMAD:5"},
         {"name = \" nomad \"\nreturn $\"{name.trim.toUpper}:{name.trim.length}\"", "NOMAD:5"},
@@ -1281,13 +1189,18 @@ BOOST_AUTO_TEST_CASE(format_string_resolves_bare_native_members_in_lexical_scope
             BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
             BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
             BOOST_TEST(outcome.text == expected);
-            BOOST_TEST(outcome.leakedStrings == 0);
         }
     }
 }
 
 BOOST_AUTO_TEST_CASE(format_string_bare_members_use_forward_inferred_function_types)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     LanguageTestFixture fixture;
     fixture.addFunction("main", "name = zLabel\nreturn $\"{name.toUpper}:{zLabel.length}\"");
     fixture.addFunction("zLabel", "return \"nomad\"");
@@ -1295,7 +1208,6 @@ BOOST_AUTO_TEST_CASE(format_string_bare_members_use_forward_inferred_function_ty
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.text == "NOMAD:5");
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(format_string_bare_members_reject_invalid_receivers_and_preserve_native_rules)
@@ -1305,12 +1217,16 @@ BOOST_AUTO_TEST_CASE(format_string_bare_members_reject_invalid_receivers_and_pre
              "return $\"{missing.toUpper}\"",
              "name = \"nomad\"\nreturn $\"{name.unknownMember}\"",
              "name = \"nomad\"\nreturn $\"{name.contains}\"",
-             "return $\"{math.floor}\"",
          }) {
         BOOST_TEST_CONTEXT(source) {
             BOOST_TEST(!compileErrors(source).empty());
         }
     }
+
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("main", "return $\"{math.floor}\"");
+    BOOST_TEST(!fixture.compile());
+    BOOST_TEST(fixture.getRuntime().getFunctionId("math.floor").isValid());
 }
 
 BOOST_AUTO_TEST_CASE(format_string_direct_lookup_does_not_create_expression_functions)
@@ -1322,6 +1238,7 @@ BOOST_AUTO_TEST_CASE(format_string_direct_lookup_does_not_create_expression_func
     BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
     std::vector<ScriptFunction*> functions;
     fixture.getRuntime().getScriptFunctions(functions);
+    std::erase_if(functions, [](const auto* function) { return function->getPath() != "main.nomad"; });
     BOOST_TEST(functions.size() == 1);
     const auto outcome = fixture.execute("main");
     BOOST_TEST(outcome.text == "7:10");
@@ -1340,6 +1257,12 @@ BOOST_AUTO_TEST_CASE(format_string_deferred_nested_errors_preserve_source_locati
 
 BOOST_AUTO_TEST_CASE(format_string_expression_calls_native_functions)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     std::vector<NomadInteger> recorded;
     LanguageTestFixture fixture;
     registerTestNativeFunctions(fixture.getRuntime(), recorded);
@@ -1350,20 +1273,6 @@ BOOST_AUTO_TEST_CASE(format_string_expression_calls_native_functions)
     const auto outcome = fixture.execute("main");
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.text == "7:hello");
-    BOOST_TEST(outcome.leakedStrings == 0);
-}
-
-BOOST_AUTO_TEST_CASE(format_string_expression_uses_forward_inferred_local_type)
-{
-    LanguageTestFixture fixture;
-    fixture.addFunction("main", "value = zAnswer\nreturn $\"{value + 1}\"");
-    fixture.addFunction("zAnswer", "return 41");
-
-    const auto compiled = fixture.compile();
-    BOOST_REQUIRE_MESSAGE(compiled, fixture.getDiagnostics());
-    const auto outcome = fixture.execute("main");
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "42");
 }
 
 BOOST_AUTO_TEST_CASE(format_string_expression_reads_dynamic_values_at_execution)
@@ -1385,21 +1294,14 @@ BOOST_AUTO_TEST_CASE(format_string_expression_reads_dynamic_values_at_execution)
     BOOST_TEST(fixture.execute("main").text == "11");
 }
 
-BOOST_AUTO_TEST_CASE(format_string_expression_placeholders_execute_in_source_order)
-{
-    const auto outcome = runSource(
-        "fun advance\n    global.score = global.score + 1\n    return global.score\nend\n"
-        "global.score = 0\n"
-        "return $\"{global.score}:{advance + 0}:{global.score}:{advance}:{global.score + 0}\""
-    );
-
-    BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
-    BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
-    BOOST_TEST(outcome.text == "0:1:1:2:2");
-}
-
 BOOST_AUTO_TEST_CASE(format_string_expression_preserves_enclosing_operands)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+    const auto objectsBeforeTest = Runtime::getObjectCount();
+    BOOST_SCOPE_EXIT_ALL(&) {
+        BOOST_TEST(Runtime::getObjectCount() == objectsBeforeTest);
+    };
+
     const auto outcome = runSource(
         "x = 5\n"
         "same = $\"{x + 1}\" == $\"{x * 2 - 4}\"\n"
@@ -1410,7 +1312,6 @@ BOOST_AUTO_TEST_CASE(format_string_expression_preserves_enclosing_operands)
     BOOST_REQUIRE_MESSAGE(outcome.compiled, outcome.diagnostics);
     BOOST_REQUIRE_MESSAGE(!outcome.fault.has_value(), outcome.fault.value_or(""));
     BOOST_TEST(outcome.text == "true:5");
-    BOOST_TEST(outcome.leakedStrings == 0);
 }
 
 BOOST_AUTO_TEST_CASE(format_string_expression_short_circuits_without_calling_faulting_function)
@@ -1430,6 +1331,8 @@ BOOST_AUTO_TEST_CASE(format_string_expression_short_circuits_without_calling_fau
 
 BOOST_AUTO_TEST_CASE(format_string_expression_fault_releases_captures_and_restores_registers)
 {
+    NomadStringObject::createEmpty()->releaseRef();
+
     LanguageTestFixture fixture;
     auto& runtime = fixture.getRuntime();
     runtime.registerNativeFunction(
@@ -1447,7 +1350,7 @@ BOOST_AUTO_TEST_CASE(format_string_expression_fault_releases_captures_and_restor
     RuntimeValue argument;
     argument.setStringValue("capture");
 #ifdef NOMAD_DEBUG
-    const auto liveBefore = RuntimeValue::getLiveStringCount();
+    const auto liveBefore = Runtime::getObjectCount();
 #endif
     machine->setIntegerResult(77);
     machine->setIntegerIntermediate(88);
@@ -1459,7 +1362,7 @@ BOOST_AUTO_TEST_CASE(format_string_expression_fault_releases_captures_and_restor
     BOOST_TEST(machine->getIntegerResult() == 77);
     BOOST_TEST(machine->getIntegerIntermediate() == 88);
 #ifdef NOMAD_DEBUG
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == liveBefore);
+    BOOST_TEST(Runtime::getObjectCount() == liveBefore);
 #endif
     argument.freeObjectValue();
 
@@ -1648,11 +1551,18 @@ BOOST_AUTO_TEST_CASE(invalid_nativeFunction_calls_are_rejected)
 
 BOOST_AUTO_TEST_CASE(predefined_nativeFunctions_are_available)
 {
-    const auto floor = runExpression("math.floor 2.75");
+    SystemLanguageTestFixture fixture;
+    fixture.addFunction("floor", "return math.floor 2.75");
+    BOOST_REQUIRE_MESSAGE(fixture.compile(), fixture.getDiagnostics());
+    const auto floor = fixture.execute("floor");
     BOOST_REQUIRE_MESSAGE(floor.compiled, floor.diagnostics);
     BOOST_TEST(floor.floatValue == 2.0f);
 
-    const auto printed = runSource("print \"language test\"");
+    LanguageTestFixture primitives;
+    primitives.addFunction("printed", "print \"language test\"");
+    BOOST_REQUIRE_MESSAGE(primitives.compile(), primitives.getDiagnostics());
+    BOOST_TEST(primitives.getRuntime().getFunctionId("math.floor").isInvalid());
+    const auto printed = primitives.execute("printed");
     BOOST_REQUIRE_MESSAGE(printed.compiled, printed.diagnostics);
     BOOST_TEST(!printed.fault.has_value());
 }

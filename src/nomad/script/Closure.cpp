@@ -2,6 +2,7 @@
 
 #include <nomad/script/Closure.hpp>
 
+#include <nomad/script/BaseTypes.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 
 #include <stdexcept>
@@ -9,65 +10,93 @@
 
 namespace nomad {
 
-Closure::Closure(
+namespace {
+
+std::vector<CompositeType::StoredFieldLayout> createCaptureLayout(
     const ScriptFunction* function,
-    std::vector<RuntimeValue>&& captures
-):
-    m_function(function)
-{
-    if (m_function == nullptr) {
+    const NomadIndex storageSize
+) {
+    if (function == nullptr) {
         throw std::invalid_argument("Closure requires a script function");
     }
 
+    std::vector<CompositeType::StoredFieldLayout> fields;
+    fields.reserve(function->getCaptureCount());
     auto offset = NomadIndex{0};
-
-    for (const auto& capture : m_function->getCaptures()) {
+    for (const auto& capture : function->getCaptures()) {
         if (capture.type == nullptr || capture.type->isVoid()) {
             throw std::invalid_argument("Closure captures require resolved non-void types");
         }
 
         const auto size = capture.type->getSize();
-        if (size > captures.size() - offset) {
+        if (size > storageSize - offset) {
             throw std::invalid_argument("Closure storage does not match its capture layout");
         }
 
+        fields.push_back({capture.type, offset, size});
         offset += size;
     }
 
-    if (offset != captures.size()) {
+    if (offset != storageSize) {
         throw std::invalid_argument("Closure storage does not match its capture layout");
     }
 
-    m_captureCount = m_function->getCaptureCount();
-    m_captureStorage = std::move(captures);
+    return fields;
 }
 
-Closure::~Closure() {
-    auto offset = NomadIndex{0};
+} // namespace
 
-    for (auto index = NomadIndex{0}; index < m_captureCount; ++index) {
-        const auto* type = m_function->getCaptureType(toNomadId(index));
-        const auto size = type->getSize();
-        if (size != 0) {
-            type->freeValue(m_captureStorage.data() + offset);
-        }
-
-        offset += size;
+Closure::Closure(const FunctionType& emptyType):
+    m_emptyType(&emptyType)
+{
+    if (!emptyType.isSignatureResolved()) {
+        throw std::invalid_argument("Empty closure requires a resolved delegate type");
     }
+}
+
+Closure::Closure(
+    const ScriptFunction* function,
+    std::vector<RuntimeValue>&& captures
+):
+    m_function(function),
+    m_fields(createCaptureLayout(function, captures.size()), std::move(captures))
+{}
+
+Closure::~Closure() = default;
+
+const ScriptFunction* Closure::getFunction() const {
+    if (isEmpty()) {
+        throw NomadException("Cannot invoke an empty delegate");
+    }
+
+    return m_function;
+}
+
+bool Closure::isEmpty() const {
+    return m_function == nullptr;
+}
+
+const FunctionType* Closure::getEmptyType() const {
+    return m_emptyType;
 }
 
 NomadIndex Closure::getCaptureCount() const {
 
-    return m_captureCount;
+    return m_fields.getFieldCount();
 }
 
 bool Closure::acceptsArgumentCount(const NomadIndex argumentCount) const {
-    const auto parameterCount = m_function->getParameterCount();
+    if (isEmpty()) {
+        return false;
+    }
 
-    return 
-        m_captureCount == m_function->getCaptureCount() &&
-        m_captureCount <= parameterCount &&
-        argumentCount == parameterCount - m_captureCount;
+    const auto parameterCount = m_function->getParameterCount();
+    const auto captureCount = getCaptureCount();
+
+    return
+        captureCount == m_function->getCaptureCount() &&
+        captureCount <= parameterCount &&
+        argumentCount == parameterCount - captureCount;
 }
 
 const RuntimeValue& Closure::getCaptureValue(
@@ -87,27 +116,19 @@ const RuntimeValue& Closure::getCaptureValue(
 std::span<const RuntimeValue> Closure::getCaptureStorage(
     const NomadIndex captureIndex
 ) const {
-    const auto* type = getCaptureType(captureIndex);
-    const auto size = type->getSize();
-    if (size == 0) {
-
-        return {};
-    }
-
-    auto offset = NomadIndex{0};
-    for (auto index = NomadIndex{0}; index < captureIndex; ++index) {
-        offset += m_function->getCaptureType(toNomadId(index))->getSize();
-    }
-
-    return {m_captureStorage.data() + offset, size};
-}
-
-const Type* Closure::getCaptureType(const NomadIndex captureIndex) const {
-    if (captureIndex >= m_captureCount) {
+    if (captureIndex >= getCaptureCount()) {
         throw std::out_of_range("Closure capture index is out of range");
     }
 
-    return m_function->getCaptureType(toNomadId(captureIndex));
+    return m_fields.getFieldStorage(captureIndex);
+}
+
+const Type* Closure::getCaptureType(const NomadIndex captureIndex) const {
+    if (captureIndex >= getCaptureCount()) {
+        throw std::out_of_range("Closure capture index is out of range");
+    }
+
+    return m_fields.getFieldType(captureIndex);
 }
 
 } // namespace nomad

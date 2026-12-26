@@ -53,8 +53,10 @@ context variables are included. Class and struct properties and methods are sugg
 after a receiver dot; inferred local and parameter types, as well as
 registered variable types, filter the candidates. Local variables and parameters
 are scoped to the current function and enclosing callbacks, and hover shows their
-types. Member hover shows the member signature and documentation. Named
-receivers can include chains of class or struct properties, such as `this.name.length`.
+types. Member hover shows the member signature and documentation.
+Source `##` descriptions on classes, structs, and properties are included in
+hover, with Markdown formatting and paragraphs preserved.
+Named receivers can include chains of class or struct properties, such as `this.name.length`.
 For unknown receiver types, candidates list their receiver type in the details.
 Script class and struct fields and ordinary methods are included, including fields inferred
 from constructor assignments. Each method overload has a separate completion
@@ -74,6 +76,8 @@ request signature help with Ctrl+Shift+Space. Functions, methods on named receiv
 (including `this` and stored-field chains), and `new` expressions show native and
 script overloads, parameter descriptions, and return types. Constructors show the
 type they produce. Hidden source-location parameters are omitted.
+Source `##` documentation supplies callable and parameter descriptions and
+return text; Markdown formatting is preserved in hover and signature help.
 Struct arguments and results keep their logical type names; empty structs remain
 visible parameters even though they require no value slots.
 
@@ -111,5 +115,9 @@ only a line number and therefore highlight the start of that line.
 
 - Class and struct declaration names, constructor headers, and block folding are
   highlighted. `init` is a constructor keyword only at member-header positions.
+- Foreign property declarations end at the header; inline `set` and `private set`
+  suffixes are highlighted without consuming the following declaration.
+- Array rank annotations highlight `[]`, `[*]`, `[* *]`, and `[* * *]`.
 - Regenerate `syntaxes/nomad.tmLanguage.json` with
-  `nomadc textmate --output editor/syntaxes/nomad.tmLanguage.json` from the repository root.
+  `nomadc textmate tests/projects/package-smoke --output editor/syntaxes/nomad.tmLanguage.json`
+  from the repository root. The fixture selects the game API explicitly.

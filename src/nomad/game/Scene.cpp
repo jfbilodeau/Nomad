@@ -9,25 +9,19 @@
 #include <nomad/game/resource/Texture.hpp>
 
 #include <nomad/game/Game.hpp>
+#include <nomad/game/SceneObject.hpp>
 
 #include <nomad/script/Runtime.hpp>
 
 #include <algorithm>
+#include <utility>
 
 namespace nomad {
 
 Scene::Scene(Game* game, const NomadId sceneId):
     m_game(game),
-    m_id (sceneId),
+    m_sceneObject(SceneObjectRef::adopt(new SceneObject(*this, sceneId))),
     m_variables(game->getSceneVariables())
-{
-    initializePhysicsLayers();
-}
-
-Scene::Scene(const NomadId sceneId, const VariableMap* variableMap):
-    m_game(nullptr),
-    m_id(sceneId),
-    m_variables(variableMap)
 {
     initializePhysicsLayers();
 }
@@ -39,25 +33,22 @@ void Scene::initializePhysicsLayers() {
 
         layerDefinition.number = layerNumber;
 
-        b2WorldDef world_def = b2DefaultWorldDef();
-
-        // No gravity
-        world_def.gravity = { 0.0f, 0.0f };
-        // world_def.hitEventThreshold = 0.001f;
-        // world_def.enableSleep = false;
-        // world_def.contactHertz = 30.0f;
-
-        layerDefinition.worldId = b2CreateWorld(&world_def);
+        layerDefinition.physicsWorld = PhysicsWorldRef::adopt(new PhysicsWorld(0.0f, 0.0f));
     }
 }
 
 Scene::~Scene() {
+    m_sceneObject->detachScene();
+    if (m_game != nullptr && m_game->getCurrentContext()->getScene() == this) {
+        m_game->getCurrentContext()->reset(nullptr, nullptr);
+    }
+
     while (!m_entities.empty()) {
         removeEntity(m_entities.back().get());
     }
 
     for (const auto& layer : m_layers) {
-        b2DestroyWorld(layer.worldId);
+        layer.physicsWorld->destroy();
     }
 }
 
@@ -65,24 +56,41 @@ Game* Scene::getGame() const {
     return m_game;
 }
 
+SceneObject* Scene::getSceneObject() const {
+    return m_sceneObject.get();
+}
+
 NomadId Scene::getId() const {
-    return m_id;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return toNomadId(object.getId(machine));
 }
 
 void Scene::setName(const NomadString& name) {
-    m_name = name;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setName(machine, name);
 }
 
 NomadString Scene::getName() const {
-    return m_name;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getName(machine);
 }
 
-void Scene::setZ(NomadInteger z) {
-    this->m_z = z;
+void Scene::setZ(const NomadInteger z) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setZ(machine, z);
 }
 
 NomadInteger Scene::getZ() const {
-    return m_z;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getZ(machine);
 }
 
 void Scene::setFrameNumber(NomadInteger frameNumber) {
@@ -108,7 +116,8 @@ void Scene::processInputEvent(const InputEvent& event) {
 
                 const auto entity = getEntityById(map.entityId);
 
-                m_game->executeFunction(map.callableId, this, entity);
+                const auto closure = map.closure;
+                m_game->executeFunction(closure.get(), this, entity);
             }
         }
     }
@@ -142,9 +151,7 @@ void Scene::addEntity(std::unique_ptr<Entity> entity) {
 }
 
 void Scene::removeEntity(Entity* entity) {
-    // Remove all events associated with this entity
     auto entityId = entity->getId();
-    unregisterEntityFromAllEvents(entityId);
 
     const auto [first, last] = std::ranges::remove_if(m_actionMapping,
     [entityId](const ActionMapping& mapping) {
@@ -283,36 +290,36 @@ void Scene::resetActionMapping(const NomadString& mappingName) {
     m_actionManager.resetMappingToDefaults(m_game, mappingName);
 }
 
-void Scene::addActionPressed(const NomadString& actionName, CallableId callableId, NomadId entityId) {
+void Scene::addActionPressed(const NomadString& actionName, ClosureRef closure, NomadId entityId) {
     auto mapping = getActionMapping(actionName, InputAction::Pressed, entityId);
 
     if (mapping) {
         // Update mapping:
-        mapping->callableId = callableId;
+        mapping->closure = std::move(closure);
     } else {
         m_actionMapping.emplace_back(
             ActionMapping{
                 actionName,
                 InputAction::Pressed,
-                callableId,
+                std::move(closure),
                 entityId
             }
         );
     }
 }
 
-void Scene::addActionReleased(const NomadString& actionName, CallableId callableId, NomadId entityId) {
+void Scene::addActionReleased(const NomadString& actionName, ClosureRef closure, NomadId entityId) {
     auto mapping = getActionMapping(actionName, InputAction::Released, entityId);
 
     if (mapping) {
         // Update mapping:
-        mapping->callableId = callableId;
+        mapping->closure = std::move(closure);
     } else {
         m_actionMapping.emplace_back(
             ActionMapping{
                 actionName,
                 InputAction::Released,
-                callableId,
+                std::move(closure),
                 entityId
             }
         );
@@ -400,8 +407,10 @@ void Scene::initTileSet(
     m_tileTexture = texture;
     const auto horizontalTileCount = texture->getWidth() / tileWidth;
     const auto verticalTileCount = texture->getHeight() / tileHeight;
-    m_tileWidth = tileWidth;
-    m_tileHeight = tileHeight;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setTileWidth(machine, tileWidth);
+    object.setTileHeight(machine, tileHeight);
     m_tileCount = horizontalTileCount * verticalTileCount + firstTileIndex;
     m_tiles.resize(static_cast<size_t>(m_tileCount));
 
@@ -448,14 +457,17 @@ NomadInteger Scene::getTileMask(NomadIndex tileIndex) const {
 }
 
 void Scene::setTileMapSize(NomadInteger width, NomadInteger height) {
+    const auto previousWidth = getTileMapWidth();
+    const auto previousHeight = getTileMapHeight();
     for (auto& layer : m_layers) {
         std::vector<NomadIndex> newTileLayer(static_cast<size_t>(width * height));
         std::vector<NomadIndex> newWallTileLayer(static_cast<size_t>(width * height));
 
         for (NomadInteger y = 0; y < height; ++y) {
             for (NomadInteger x = 0; x < width; ++x) {
-                if (x < m_tileMapWidth && y < m_tileMapHeight) {
-                    newTileLayer[static_cast<size_t>(y * width + x)] = layer.tileMap[static_cast<size_t>(y * m_tileMapWidth + x)];
+                if (x < previousWidth && y < previousHeight) {
+                    newTileLayer[static_cast<size_t>(y * width + x)] =
+                        layer.tileMap[static_cast<size_t>(y * previousWidth + x)];
                 } else {
                     newTileLayer[static_cast<size_t>(y * width + x)] = 0;
                 }
@@ -465,24 +477,38 @@ void Scene::setTileMapSize(NomadInteger width, NomadInteger height) {
         layer.tileMap = std::move(newTileLayer);
     }
 
-    m_tileMapWidth = width;
-    m_tileMapHeight = height;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setTileMapWidth(machine, width);
+    object.setTileMapHeight(machine, height);
 }
 
 NomadInteger Scene::getTileWidth() const {
-    return m_tileWidth;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getTileWidth(machine);
 }
 
 NomadInteger Scene::getTileHeight() const {
-    return m_tileHeight;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getTileHeight(machine);
 }
 
 NomadInteger Scene::getTileMapWidth() const {
-    return m_tileMapWidth;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getTileMapWidth(machine);
 }
 
 NomadInteger Scene::getTileMapHeight() const {
-    return m_tileMapHeight;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getTileMapHeight(machine);
 }
 
 void Scene::setTileId(const NomadInteger layer, const NomadInteger x, const NomadInteger y, const NomadIndex tileId) {
@@ -493,12 +519,14 @@ void Scene::setTileId(const NomadInteger layer, const NomadInteger x, const Noma
     }
 
     auto& tile_layer = m_layers[layerIndex];
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
 
-    if (x < 0 || x >= m_tileMapWidth || y < 0 || y >= m_tileMapHeight) {
+    if (x < 0 || x >= tileMapWidth || y < 0 || y >= tileMapHeight) {
         return;
     }
 
-    tile_layer.tileMap[static_cast<size_t>(y * m_tileMapWidth + x)] = tileId;
+    tile_layer.tileMap[static_cast<size_t>(y * tileMapWidth + x)] = tileId;
 }
 
 NomadIndex Scene::getTileId(const NomadInteger layer, const NomadInteger x, const NomadInteger y) const {
@@ -506,11 +534,14 @@ NomadIndex Scene::getTileId(const NomadInteger layer, const NomadInteger x, cons
     if (layerIndex >= m_layers.size()) {
         return 0;
     }
-    if (x < 0 || x >= m_tileMapWidth || y < 0 || y >= m_tileMapHeight) {
+
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
+    if (x < 0 || x >= tileMapWidth || y < 0 || y >= tileMapHeight) {
         return 0;
     }
 
-    return m_layers[layerIndex].tileMap[static_cast<size_t>(y * m_tileMapWidth + x)];
+    return m_layers[layerIndex].tileMap[static_cast<size_t>(y * tileMapWidth + x)];
 }
 
 NomadInteger Scene::getTileMask(const NomadInteger layerId, const NomadInteger x, const NomadInteger y) const {
@@ -537,15 +568,19 @@ void Scene::processGroundTilesAt(const NomadInteger layer, const Rectangle& rect
     }
 
     auto& tileLayer = m_layers[layerIndex];
+    const auto tileWidth = getTileWidth();
+    const auto tileHeight = getTileHeight();
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
 
-    const auto tileLeft = std::max(rectangle.getLeft() / m_tileWidth, static_cast<NomadInteger>(0));
-    const auto tileRight = std::min(rectangle.getRight() / m_tileWidth, m_tileMapWidth - 1);
-    const auto tileTop = std::max(rectangle.getTop() / m_tileHeight, static_cast<NomadInteger>(0));
-    const auto tileBottom = std::min(rectangle.getBottom() / m_tileHeight, m_tileMapHeight - 1);
+    const auto tileLeft = std::max(rectangle.getLeft() / tileWidth, static_cast<NomadInteger>(0));
+    const auto tileRight = std::min(rectangle.getRight() / tileWidth, tileMapWidth - 1);
+    const auto tileTop = std::max(rectangle.getTop() / tileHeight, static_cast<NomadInteger>(0));
+    const auto tileBottom = std::min(rectangle.getBottom() / tileHeight, tileMapHeight - 1);
 
     for (NomadInteger y = tileTop; y <= tileBottom; ++y) {
         for (NomadInteger x = tileLeft; x <= tileRight; ++x) {
-            const auto tileId = tileLayer.tileMap[static_cast<size_t>(y * m_tileMapWidth + x)];
+            const auto tileId = tileLayer.tileMap[static_cast<size_t>(y * tileMapWidth + x)];
             const auto tileMask = m_tiles[tileId].mask;
 
             TileInformation information {
@@ -560,42 +595,60 @@ void Scene::processGroundTilesAt(const NomadInteger layer, const Rectangle& rect
     }
 }
 
-void Scene::setCameraPosition(const PointF &position) {
-    m_cameraPosition = position;
+void Scene::setCameraPosition(const PointF& position) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setCameraXValue(machine, position.getX());
+    object.setCameraYValue(machine, position.getY());
 }
 
-void Scene::setCameraPosition(NomadFloat x, NomadFloat y) {
-    cameraStopFollowEntity();
-
-    setCameraPosition({x, y});
+void Scene::setCameraPosition(const NomadFloat x, const NomadFloat y) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.invokeSetCameraPosition(machine, x, y);
 }
 
-void Scene::setCameraX(NomadFloat x) {
-    setCameraPosition(x, m_cameraPosition.getY());
+void Scene::setCameraX(const NomadFloat x) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setCameraX(machine, x);
 }
 
-void Scene::setCameraY(NomadFloat y) {
-    setCameraPosition( m_cameraPosition.getX(), y);
+void Scene::setCameraY(const NomadFloat y) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setCameraY(machine, y);
 }
 
-void Scene::cameraStartFollowEntity(NomadId entity_id) {
-    m_cameraFollowEntityId = entity_id;
+void Scene::cameraStartFollowEntity(const NomadId entityId) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.invokeCameraFollow(machine, entityId);
 }
 
 void Scene::cameraStopFollowEntity() {
-    m_cameraFollowEntityId = NOMAD_INVALID_ID;
+    cameraStartFollowEntity(NOMAD_INVALID_ID);
 }
 
 PointF Scene::getCameraPosition() const {
-    return m_cameraPosition;
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return {object.getCameraX(machine), object.getCameraY(machine)};
 }
 
 NomadFloat Scene::getCameraX() const {
-    return m_cameraPosition.getX();
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getCameraX(machine);
 }
 
 NomadFloat Scene::getCameraY() const {
-    return m_cameraPosition.getY();
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+
+    return object.getCameraY(machine);
 }
 
 NomadInteger Scene::getMaskAtLocation(const NomadInteger layer, const PointF &location, const Entity * /*exclude*/) const {
@@ -604,14 +657,18 @@ NomadInteger Scene::getMaskAtLocation(const NomadInteger layer, const PointF &lo
 
     const auto x = location.getX();
     const auto y = location.getY();
+    const auto tileWidth = getTileWidth();
+    const auto tileHeight = getTileHeight();
+    const auto tileMapWidth = getTileMapWidth();
+    const auto tileMapHeight = getTileMapHeight();
 
-    const auto tileX = static_cast<NomadInteger>(x) / m_tileWidth;
-    const auto tileY = static_cast<NomadInteger>(y) / m_tileHeight;
+    const auto tileX = static_cast<NomadInteger>(x) / tileWidth;
+    const auto tileY = static_cast<NomadInteger>(y) / tileHeight;
 
     NomadInteger mask = 0;
 
-    if (tileX >= 0 && tileX < m_tileMapWidth && tileY >= 0 && tileY < m_tileMapHeight) {
-        const auto tileId = l.tileMap[static_cast<size_t>(tileY * m_tileMapWidth + tileX)];
+    if (tileX >= 0 && tileX < tileMapWidth && tileY >= 0 && tileY < tileMapHeight) {
+        const auto tileId = l.tileMap[static_cast<size_t>(tileY * tileMapWidth + tileX)];
 
         if (tileId < m_tiles.size()) {
             mask |= m_tiles[tileId].mask;
@@ -754,226 +811,52 @@ NomadInteger Scene::getMaskInCircle(const NomadInteger layer, const CircleF& cir
     return mask;
 }
 
-void Scene::registerUserEvent(const NomadString &eventName, const CallableId callableId) {
-    m_events.registerUserEvent(eventName, callableId);
-}
-
-void Scene::unregisterUserEvent(const NomadString &eventName) {
-    m_events.unregisterUserEvent(eventName);
-}
-
-void Scene::setOnUpdate(const CallableId callableId) {
-    m_events.registerSystemEvent(SystemEvent::Update, callableId);
+void Scene::setOnUpdate(ClosureRef closure) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.invokeOnUpdate(
+        machine,
+        generated::game::Scene_OnUpdate(machine, std::move(closure))
+    );
 }
 
 void Scene::clearUpdate() {
-    m_events.unregisterSystemEvent(SystemEvent::Update);
+    setOnUpdate({});
 }
 
-CallableId Scene::getOnUpdateCallback() const {
-    return m_events.getFunctionIdForSystemEvent(SystemEvent::PostUpdate);
+ClosureRef Scene::getOnUpdateCallback() const {
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+    const auto callback = object.getOnUpdateCallback(machine).getClosure();
+    if (callback != nullptr && callback->isEmpty()) {
+        return {};
+    }
+
+    return callback;
 }
 
-void Scene::setOnPostUpdateCallback(const CallableId callableId) {
-    m_events.registerSystemEvent(SystemEvent::PostUpdate, callableId);
+void Scene::setOnPostUpdateCallback(ClosureRef closure) {
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.invokeOnPostUpdate(
+        machine,
+        generated::game::Scene_OnUpdate(machine, std::move(closure))
+    );
 }
 
 void Scene::clearPostUpdateCallback() {
-    m_events.unregisterSystemEvent(SystemEvent::PostUpdate);
+    setOnPostUpdateCallback({});
 }
 
-CallableId Scene::getOnPostUpdateCallback() const {
-    return m_events.getFunctionIdForSystemEvent(SystemEvent::PostUpdate);
-}
-
-void Scene::registerEntityEvent(const NomadString &name, NomadId entityId, CallableId callableId) {
-    const auto registrationsIt = std::ranges::find_if(
-        m_entityEvents,
-        [&name](const auto& event) {
-            return event.name == name;
-        }
-    );
-
-    if (registrationsIt == m_entityEvents.end()) {
-        auto registration = std::vector<Event>();
-        registration.emplace_back(entityId, callableId);
-        m_entityEvents.emplace_back(name, registration);
-    } else {
-        auto& registrations = registrationsIt->registrations;
-
-        auto it = std::ranges::find_if(
-            registrationsIt->registrations,
-            [entityId](const Event& registration) {
-                return registration.entityId == entityId;
-            }
-        );
-
-        if (it == registrations.end()) {
-            registrations.emplace_back(entityId, callableId);
-        } else {
-            it->callableId = callableId;
-        }
-    }
-}
-
-void Scene::registerEntityEvent(const EventId eventId, const NomadId entityId, const CallableId callableId) {
-    if (const auto* eventDeclaration = m_game->getRuntime()->getEventDefinition(eventId)) {
-        registerEntityEvent(eventDeclaration->name, entityId, callableId);
-    } else {
-        log::warning("Event ID " + toString(eventId.id) + " not found");
-    }
-}
-
-void Scene::unregisterEntityEvent(const NomadString &name, NomadId entityId) {
-    const auto events_it = std::ranges::find_if(
-        m_entityEvents,
-        [&name](const auto& event) {
-            return event.name == name;
-        }
-    );
-
-    if (events_it != m_entityEvents.end()) {
-        auto& registrations = events_it->registrations;
-
-        std::erase_if(
-            registrations,
-            [entityId](const Event& registration) {
-                return registration.entityId == entityId;
-            }
-        );
-    } else {
-        log::warning("Entity ID " + toString(entityId) + " requested to unregister event '" + name + "' but no such event was found");
-    }
-}
-
-void Scene::unregisterEntityFromAllEvents(NomadId entityId) {
-    for (auto&[name, registrations] : m_entityEvents) {
-        std::erase_if(
-            registrations,
-            [entityId](const Event& registration) {
-                return registration.entityId == entityId;
-            }
-        );
-    }
-}
-
-void Scene::triggerUserEvent(const NomadString &name, Entity *entity) const {
-    entity->triggerUserEvent(name);
-}
-
-void Scene::dispatchEvent(const EventDispatch& dispatch) {
-    if (dispatch.eventId == EventId::INVALID) {
-        return;
+ClosureRef Scene::getOnPostUpdateCallback() const {
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+    const auto callback = object.getOnPostUpdateCallback(machine).getClosure();
+    if (callback != nullptr && callback->isEmpty()) {
+        return {};
     }
 
-    if (dispatch.sceneId == m_id || dispatch.sceneId == NOMAD_INVALID_ID) {
-        for (const auto& layer : m_layers) {
-            if (dispatch.layerId == layer.number || dispatch.layerId == NOMAD_INVALID_ID)     {
-                for (const auto& entity : layer.entities) {
-                    if (dispatch.entityId == entity->getId() || dispatch.entityId == NOMAD_INVALID_ID) {
-                        entity->dispatchEvent(dispatch);
-                    }
-                }
-            }
-        }
-    }
-}
-
-void Scene::triggerUserEvent(const NomadString &name) {
-    const auto callableId = m_events.getFunctionIdForUserEvent(name);
-
-    if (callableId.isValid()) {
-        m_game->executeFunction(callableId, this, nullptr);
-    }
-
-    for (const auto& entity: m_entities) {
-        entity->triggerUserEvent(name);
-    }
-    // m_game->triggerSceneEvent(m_id, name);
-}
-
-void Scene::triggerEventLayer(const NomadString &name, const NomadInteger layer) {
-    const auto eventsIt = std::ranges::find_if(m_entityEvents,
-         [&name](const auto& event) {
-             return event.name == name;
-        }
-    );
-
-    if (eventsIt != m_entityEvents.end()) {
-        const auto& registrations = eventsIt->registrations;
-
-        for (const auto&[entityId, functionId] : registrations) {
-            const auto entity = getEntityById(entityId);
-
-            if (entity && entity->getLayer() == static_cast<NomadInteger>(layer)) {
-                m_game->executeFunction(functionId, this, entity);
-            }
-        }
-    } else {
-        log::warning("Event '" + name + "' not found");
-    }
-}
-
-void Scene::scheduleEvent(const NomadString &name, NomadInteger frameCount) {
-    const auto currentFrame = getFrameNumber();
-
-    m_scheduledEvents.emplace_back(ScheduledEventRegistration{
-        name,
-        currentFrame + frameCount,
-    });
-
-    std::ranges::sort(
-        m_scheduledEvents,
-        [](const ScheduledEventRegistration& a, const ScheduledEventRegistration& b) {
-            return a.frameNumber < b.frameNumber;
-        }
-    );
-}
-
-void Scene::dispatchEvent(const NomadString &name) {
-    const auto eventsIt = std::ranges::find_if(
-        m_entityEvents,
-        [&name](const auto& event) {
-            return event.name == name;
-        }
-     );
-
-    if (eventsIt != m_entityEvents.end()) {
-        const auto& registrations = eventsIt->registrations;
-
-        for (const auto& registration : registrations) {
-            const auto entity = getEntityById(registration.entityId);
-
-            if (entity) {
-                m_game->executeFunction(registration.callableId, this, entity);
-            }
-        }
-    } else {
-        // log::warning("No entities registered for event '" + name + "'");
-    }
-}
-
-void Scene::dispatchEventForEntity(const NomadString &name, Entity *entity) {
-    const auto eventsIt = std::ranges::find_if(
-         m_entityEvents,
-         [&name](const auto& event) {
-             return event.name == name;
-         }
-     );
-
-    if (eventsIt == m_entityEvents.end()) {
-        log::warning("Event '" + name + "' not found");
-        return;
-    }
-
-    const auto& registrations = eventsIt->registrations;
-
-    for (const auto& registration : registrations) {
-        if (registration.entityId == entity->getId()) {
-            m_game->executeFunction(registration.callableId, this, entity);
-            return;
-        }
-    }
+    return callback;
 }
 
 void Scene::forEachEntities(const std::function<void(Entity*)>& callback) const {
@@ -1009,11 +892,17 @@ void Scene::removeEntityFromCollisionTracking(Entity* entity) {
 }
 
 void Scene::setTint(const Color& color) {
-    m_tint = color;
+    auto& machine = m_game->getVirtualMachine();
+    generated::game::Scene object(machine, m_sceneObject.get());
+    object.setTint(machine, generated::game::Color::create(machine, color.rgba));
 }
 
-const Color& Scene::getTint() const {
-    return m_tint;
+Color Scene::getTint() const {
+    auto& machine = m_game->getVirtualMachine();
+    const generated::game::Scene object(machine, m_sceneObject.get());
+    auto tint = object.getTint(machine);
+
+    return Color{static_cast<Rgba>(tint.getValue(machine))};
 }
 
 } // nomad

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 
 namespace nomad {
 
@@ -20,5 +21,7 @@ public:
 private:
     Logger& m_logger;
 };
+
+using LoggerObjectRef = Reference<LoggerObject>;
 
 } // namespace nomad

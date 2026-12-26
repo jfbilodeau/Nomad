@@ -7,6 +7,8 @@
 
 #include <nomad/game/resource/ResourceManager.hpp>
 
+#include <nomad/script/VirtualMachine.hpp>
+
 #include <fstream>
 
 namespace nomad {
@@ -77,10 +79,14 @@ void Scene::loadTileMap(const NomadString& fileName, const NomadString& tileSetT
             layer.entities.clear();
 
             for (auto& entity: tileMapLayer.entities) {
-                auto functionId = m_game->getFunctionId(entity.functionName);
+                const auto functionId = m_game->getEntityInitializerId(entity.functionName);
 
                 if (functionId.isInvalid()) {
-                    log::error("Function '" + entity.functionName + "' for entity '" + std::to_string(entity.id) + "' not found");
+                    log::error(
+                        "Entity initializer '" + entity.functionName + "' for entity '" +
+                        std::to_string(entity.id) +
+                        "' must name a void script function taking one Entity argument"
+                    );
                     continue;
                 }
 
@@ -93,7 +99,7 @@ void Scene::loadTileMap(const NomadString& fileName, const NomadString& tileSetT
 
                 m_game->addEntityToScene(
                     getId(),
-                    functionId,
+                    m_game->getVirtualMachine().createClosure(m_game->getRuntime(), functionId),
                     entity.x,
                     entity.y,
                     entity.width,

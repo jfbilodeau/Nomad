@@ -8,6 +8,7 @@
 #include <nomad/interpreter/InterpreterValue.hpp>
 
 #include <nomad/script/ClassType.hpp>
+#include <nomad/script/NomadStringObject.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/ScriptCallable.hpp>
 #include <nomad/script/ScriptObject.hpp>
@@ -30,11 +31,14 @@ static_assert(std::is_same_v<decltype(std::declval<InterpreterContext&>().beginE
     InterpreterEvaluationGuard>);
 
 BOOST_AUTO_TEST_CASE(evaluation_guards_release_retired_storage_only_on_outermost_scope_exit) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue source{NomadString{"guarded"}};
     context.setVariable("text", runtime.getStringType(), source);
     source.freeObjectValue();
@@ -42,7 +46,7 @@ BOOST_AUTO_TEST_CASE(evaluation_guards_release_retired_storage_only_on_outermost
         const auto guard = context.beginEvaluation();
         context.clearVariableValue("text");
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
         const auto nested = [&]() {
             const auto nestedGuard = context.beginEvaluation();
@@ -51,10 +55,10 @@ BOOST_AUTO_TEST_CASE(evaluation_guards_release_retired_storage_only_on_outermost
         };
         BOOST_CHECK_THROW(nested(), std::runtime_error);
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     const auto failing = [&]() {
         const auto guard = context.beginEvaluation();
         RuntimeValue value{NomadString{"failure"}};
@@ -64,7 +68,7 @@ BOOST_AUTO_TEST_CASE(evaluation_guards_release_retired_storage_only_on_outermost
         throw std::runtime_error("Outermost guard exit");
     };
     BOOST_CHECK_THROW(failing(), std::runtime_error);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
     const auto returning = [&]() {
         const auto guard = context.beginEvaluation();
         RuntimeValue value{NomadString{"return"}};
@@ -74,22 +78,25 @@ BOOST_AUTO_TEST_CASE(evaluation_guards_release_retired_storage_only_on_outermost
         return 7;
     };
     BOOST_TEST(returning() == 7);
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(retired_context_storage_survives_native_reentry_and_is_released_on_success_or_failure) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerStruct("RetiredCounter");
     const auto* type = runtime.getType(id).value();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(id, "value", runtime.getIntegerType()).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(id, "label", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(id, "value", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(id, "label", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(id);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
     auto clear = false;
     auto fail = false;
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     const auto method = runtime.registerNativeStructMethod(id, {
         .name = "next", .parameters = {}, .returnTypeId = runtime.getIntegerType()->getId(),
         .function = [&](VirtualMachine* active) {
@@ -101,11 +108,11 @@ BOOST_AUTO_TEST_CASE(retired_context_storage_survives_native_reentry_and_is_rele
                 context.setVariable("c", runtime.getIntegerType(), RuntimeValue{NomadInteger{42}});
             }
 #ifdef NOMAD_DEBUG
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
             BOOST_REQUIRE(interpreter.execute("nested = 7", context));
 #ifdef NOMAD_DEBUG
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
             BOOST_TEST(receiver[1].getStringValue() == "retired");
             receiver[0].setIntegerValue(2);
@@ -129,7 +136,7 @@ BOOST_AUTO_TEST_CASE(retired_context_storage_survives_native_reentry_and_is_rele
             BOOST_TEST(interpreter.execute("result = c.next", context) == !fail);
             BOOST_TEST(context.getVariableValue("result")->getIntegerValue() == (fail ? 99 : 2));
             BOOST_TEST(context.getVariableValue("nested")->getIntegerValue() == 7);
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+            BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
             if (clear) {
                 BOOST_TEST(context.getVariableType("c") == nullptr);
             } else {
@@ -140,17 +147,20 @@ BOOST_AUTO_TEST_CASE(retired_context_storage_survives_native_reentry_and_is_rele
 }
 
 BOOST_AUTO_TEST_CASE(scoped_and_formatted_evaluation_retire_storage_without_changing_logical_variable_ids) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto id = runtime.registerStruct("RetiredView");
     const auto* type = runtime.getType(id).value();
-    const auto field = runtime.getTypeManager().registerScriptStructProperty(id, "text", runtime.getStringType());
+    const auto field = runtime.getTypeManager().registerScriptStructVariable(id, "text", runtime.getStringType());
     BOOST_REQUIRE(field.isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(id);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
     InterpreterContext context(interpreter);
 #ifdef NOMAD_DEBUG
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
 #endif
     RuntimeValue source{NomadString{"old"}};
     context.setVariable("value", type, std::span<const RuntimeValue>{&source, 1});
@@ -164,9 +174,9 @@ BOOST_AUTO_TEST_CASE(scoped_and_formatted_evaluation_retire_storage_without_chan
     const auto snapshot = location.withReceiver(context, [&](InterpreterReceiver& receiver) {
         context.clearVariableValue("value");
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
-        return receiver.getProperty(field);
+        return receiver.getMemberValue(field);
     });
     BOOST_TEST(snapshot.getValue().getStringValue() == "old");
     BOOST_TEST(snapshot.getValue().getObjectValue()->getReferenceCount() == 1U);
@@ -174,7 +184,7 @@ BOOST_AUTO_TEST_CASE(scoped_and_formatted_evaluation_retire_storage_without_chan
     const auto replace = runtime.registerNativeFunction("replaceFormattedVariable", [&](VirtualMachine* active) {
         context.clearVariableValue("text");
 #ifdef NOMAD_DEBUG
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 2);
+        BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 2);
 #endif
         active->setIntegerResult(5);
     }, {}, runtime.getIntegerType(), "");
@@ -185,7 +195,7 @@ BOOST_AUTO_TEST_CASE(scoped_and_formatted_evaluation_retire_storage_without_chan
     const auto formatted = interpreter.formatString(context, "{replaceFormattedVariable}", "retirement", 1, 1);
     BOOST_TEST(formatted.text == "5");
 #ifdef NOMAD_DEBUG
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore + 1);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore + 1);
 #endif
 }
 
@@ -229,8 +239,11 @@ public:
 BOOST_AUTO_TEST_SUITE(interpreter_storage)
 
 BOOST_AUTO_TEST_CASE(scalar_storage_retains_references_and_preserves_addresses_on_assignment) {
-    Runtime runtime;
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue source{NomadString{"original"}};
     RuntimeValue replacement{NomadString{"replacement"}};
     {
@@ -254,15 +267,16 @@ BOOST_AUTO_TEST_CASE(scalar_storage_retains_references_and_preserves_addresses_o
     BOOST_TEST(replacement.getObjectValue()->getReferenceCount() == 1U);
     source.freeObjectValue();
     replacement.freeObjectValue();
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(object_storage_retains_shared_identity_without_copying_the_object) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerClass("StorageObject", ClassMode::Closed);
     const auto* owner = runtime.getType(ownerId).value()->asClassType();
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
-    const auto objectsBefore = NomadObject::getLiveObjectCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     RuntimeValue source;
     source.setObjectValue(new ScriptObject(owner));
     {
@@ -274,20 +288,23 @@ BOOST_AUTO_TEST_CASE(object_storage_retains_shared_identity_without_copying_the_
     }
     BOOST_TEST(source.getObjectValue()->getReferenceCount() == 1U);
     source.freeObjectValue();
-    BOOST_TEST(NomadObject::getLiveObjectCount() == objectsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(struct_storage_supports_live_receiver_mutation_and_independent_snapshots) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerStruct("MutableStorageStruct");
     const auto* owner = runtime.getType(ownerId).value()->asStructType();
-    const auto numberProperty = runtime.getTypeManager().registerScriptStructProperty(ownerId, "number", runtime.getIntegerType());
+    const auto numberProperty = runtime.getTypeManager().registerScriptStructVariable(ownerId, "number", runtime.getIntegerType());
     BOOST_REQUIRE(numberProperty.isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(ownerId, "text", runtime.getStringType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(ownerId, "text", runtime.getStringType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     auto machine = runtime.createVirtualMachine();
     const Interpreter interpreter(*machine);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     {
         std::array<RuntimeValue, 2> source{
             RuntimeValue{NomadInteger{17}}, RuntimeValue{NomadString{"owned"}}
@@ -298,21 +315,22 @@ BOOST_AUTO_TEST_CASE(struct_storage_supports_live_receiver_mutation_and_independ
         const auto receiver = interpreter.createStructReceiver(*owner, storage.getMutableStorage().data());
         const InterpreterValue snapshot(owner, storage.getStorage());
         const InterpreterValue number(runtime.getIntegerType(), RuntimeValue{NomadInteger{29}});
-        receiver->setProperty(numberProperty, number);
+        receiver->setMemberValue(numberProperty, number);
         BOOST_TEST(storage.getStorage()[0].getIntegerValue() == 29);
         BOOST_TEST(snapshot.getStorage()[0].getIntegerValue() == 17);
         BOOST_TEST(snapshot.getStorage().data() != address);
         storage.getMutableStorage()[0].setIntegerValue(41);
-        BOOST_TEST(receiver->getProperty(numberProperty).getValue().getIntegerValue() == 41);
+        BOOST_TEST(receiver->getMemberValue(numberProperty).getValue().getIntegerValue() == 41);
         storage.assign(storage.getStorage());
         BOOST_TEST(storage.getStorage().data() == address);
         BOOST_TEST(storage.getStorage()[1].getStringValue() == "owned");
     }
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(zero_sized_storage_preserves_type_and_accepts_empty_assignment) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto emptyId = runtime.registerStruct("MutableStorageEmpty");
     const auto* empty = runtime.getType(emptyId).value()->asStructType();
     runtime.getTypeManager().finalizeCompositeFieldLayout(emptyId);
@@ -333,7 +351,8 @@ BOOST_AUTO_TEST_CASE(zero_sized_storage_preserves_type_and_accepts_empty_assignm
 }
 
 BOOST_AUTO_TEST_CASE(invalid_storage_widths_are_rejected_without_changing_contents) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     RuntimeValue number{NomadInteger{7}};
     BOOST_CHECK_THROW((InterpreterStorage{nullptr, {}}), std::invalid_argument);
     BOOST_CHECK_THROW((InterpreterStorage{runtime.getIntegerType(), {}}), std::invalid_argument);
@@ -345,31 +364,34 @@ BOOST_AUTO_TEST_CASE(invalid_storage_widths_are_rejected_without_changing_conten
 }
 
 BOOST_AUTO_TEST_CASE(failed_copies_release_partial_ownership_and_preserve_assignment_destinations) {
-    Runtime runtime;
+    NomadStringObject::createEmpty()->releaseRef();
+
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingStorageCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingStorageCopyType>(
         "MutableStorageCopy", ClassMode::Closed, field);
     BOOST_REQUIRE(fieldId.isValid());
     const auto pairId = runtime.registerStruct("MutableStoragePair");
     const auto* pair = runtime.getType(pairId).value();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pairId, "first", field).isValid());
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(pairId, "second", field).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pairId, "first", field).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(pairId, "second", field).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(pairId);
-    const auto stringsBefore = RuntimeValue::getLiveStringCount();
+    const auto objectsBefore = Runtime::getObjectCount();
     std::array<RuntimeValue, 2> original{
         RuntimeValue{NomadString{"old first"}}, RuntimeValue{NomadString{"old second"}}
     };
     std::array<RuntimeValue, 2> replacement{
         RuntimeValue{NomadString{"new first"}}, RuntimeValue{NomadString{"new second"}}
     };
-    const auto live = RuntimeValue::getLiveStringCount();
+    const auto live = Runtime::getObjectCount();
     for (NomadIndex failAt = 1; failAt <= 2; ++failAt) {
         field->copyCount = 0;
         field->failCopyAt = failAt;
         BOOST_CHECK_THROW((InterpreterStorage{pair, original}), NomadException);
         BOOST_TEST(original[0].getObjectValue()->getReferenceCount() == 1U);
         BOOST_TEST(original[1].getObjectValue()->getReferenceCount() == 1U);
-        BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+        BOOST_TEST(Runtime::getObjectCount() == live);
     }
     field->failCopyAt = 0;
     {
@@ -386,7 +408,7 @@ BOOST_AUTO_TEST_CASE(failed_copies_release_partial_ownership_and_preserve_assign
             BOOST_TEST(original[1].getObjectValue()->getReferenceCount() == 2U);
             BOOST_TEST(replacement[0].getObjectValue()->getReferenceCount() == 1U);
             BOOST_TEST(replacement[1].getObjectValue()->getReferenceCount() == 1U);
-            BOOST_TEST(RuntimeValue::getLiveStringCount() == live);
+            BOOST_TEST(Runtime::getObjectCount() == live);
         }
         field->copyCount = 0;
         field->failCopyAt = 0;
@@ -397,14 +419,15 @@ BOOST_AUTO_TEST_CASE(failed_copies_release_partial_ownership_and_preserve_assign
     }
     pair->freeValue(original.data());
     pair->freeValue(replacement.data());
-    BOOST_TEST(RuntimeValue::getLiveStringCount() == stringsBefore);
+    BOOST_TEST(Runtime::getObjectCount() == objectsBefore);
 }
 
 BOOST_AUTO_TEST_CASE(context_growth_and_same_type_updates_preserve_addresses_without_aliasing_reads) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto ownerId = runtime.registerStruct("ContextStorageStruct");
     const auto* owner = runtime.getType(ownerId).value();
-    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructProperty(ownerId, "number", runtime.getIntegerType()).isValid());
+    BOOST_REQUIRE(runtime.getTypeManager().registerScriptStructVariable(ownerId, "number", runtime.getIntegerType()).isValid());
     runtime.getTypeManager().finalizeCompositeFieldLayout(ownerId);
     const auto emptyId = runtime.registerStruct("ContextStorageEmpty");
     const auto* empty = runtime.getType(emptyId).value();
@@ -456,7 +479,8 @@ BOOST_AUTO_TEST_CASE(context_growth_and_same_type_updates_preserve_addresses_wit
 }
 
 BOOST_AUTO_TEST_CASE(failed_context_type_replacement_preserves_existing_storage_and_metadata) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     FailingStorageCopyType* field = nullptr;
     const auto fieldId = runtime.registerClass<FailingStorageCopyType>(
         "ContextStorageCopy", ClassMode::Closed, field);

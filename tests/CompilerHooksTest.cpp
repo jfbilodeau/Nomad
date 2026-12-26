@@ -19,7 +19,8 @@ BOOST_AUTO_TEST_SUITE(compiler_hooks)
 
 BOOST_AUTO_TEST_CASE(executable_hooks_follow_phase_and_registration_order)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -68,7 +69,8 @@ BOOST_AUTO_TEST_CASE(executable_hooks_follow_phase_and_registration_order)
 
 BOOST_AUTO_TEST_CASE(hooks_registered_during_invocation_start_next_phase_without_resetting_state)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"answer", {"editor:answer", "return 42"}}}, {}});
@@ -128,7 +130,8 @@ BOOST_AUTO_TEST_CASE(hooks_registered_during_invocation_start_next_phase_without
 
 BOOST_AUTO_TEST_CASE(analysis_hooks_skip_emission_linking_and_verification)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     const auto instructionCount = runtime.getInstructions().size();
@@ -171,7 +174,8 @@ BOOST_AUTO_TEST_CASE(analysis_hooks_skip_emission_linking_and_verification)
 
 BOOST_AUTO_TEST_CASE(completed_hooks_observe_installed_static_hub_values)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{
@@ -200,7 +204,8 @@ BOOST_AUTO_TEST_CASE(completed_hooks_observe_installed_static_hub_values)
 
 BOOST_AUTO_TEST_CASE(completed_hooks_are_skipped_when_initializer_installation_fails)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     const auto existingInitializerId = runtime.registerScriptFunction("existingInitializer", "existing.nomad", "");
     BOOST_REQUIRE(existingInitializerId.isValid());
     auto* existingInitializer = runtime.getScriptFunction(existingInitializerId);
@@ -244,7 +249,8 @@ BOOST_AUTO_TEST_CASE(hook_errors_stop_remaining_hooks_and_phases)
         CompilationPhase::Completed
     };
     for (auto failureIndex = std::size_t{0}; failureIndex < phases.size(); ++failureIndex) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         CompilerContext context(compiler.get());
         compiler->registerSources(&context, {{{"answer", {"editor:answer", "return 42"}}}, {}});
@@ -276,7 +282,8 @@ BOOST_AUTO_TEST_CASE(hook_errors_stop_remaining_hooks_and_phases)
 
 BOOST_AUTO_TEST_CASE(hook_exceptions_become_diagnostics)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     auto remainingHookCalled = false;
@@ -295,7 +302,8 @@ BOOST_AUTO_TEST_CASE(hook_exceptions_become_diagnostics)
 
 BOOST_AUTO_TEST_CASE(input_errors_prevent_configuration_hooks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     auto hookCalled = false;
@@ -314,7 +322,8 @@ BOOST_AUTO_TEST_CASE(input_errors_prevent_configuration_hooks)
 
 BOOST_AUTO_TEST_CASE(semantic_errors_prevent_emission_and_completion_hooks)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"broken", {"editor:broken", "return missing"}}}, {}});
@@ -338,7 +347,8 @@ BOOST_AUTO_TEST_CASE(semantic_errors_prevent_emission_and_completion_hooks)
 
 BOOST_AUTO_TEST_CASE(absent_optional_hooks_are_no_ops_and_compatibility_compiles)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto virtualMachine = runtime.createVirtualMachine();
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
@@ -353,7 +363,8 @@ BOOST_AUTO_TEST_CASE(absent_optional_hooks_are_no_ops_and_compatibility_compiles
 
 BOOST_AUTO_TEST_CASE(internal_hook_bugs_propagate_and_allow_a_fresh_attempt)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     CompilerContext context(compiler.get());
     compiler->registerSources(&context, {{{"answer", {"editor:answer", "return 42"}}}, {}});
@@ -372,7 +383,8 @@ BOOST_AUTO_TEST_CASE(internal_hook_bugs_propagate_and_allow_a_fresh_attempt)
 
 BOOST_AUTO_TEST_CASE(analysis_tool_resolves_types_without_function_instructions)
 {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const SourceBatch batch{{
         {"answer", {"editor:answer", "return 42"}},

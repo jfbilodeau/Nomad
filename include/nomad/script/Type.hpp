@@ -11,7 +11,7 @@ namespace nomad {
 
 DeclareId(TypeId);
 
-class EventType;
+class DelegateType;
 class Runtime;
 class FunctionType;
 class EnumType;
@@ -32,14 +32,16 @@ public:
     virtual ~Type() = default;
 
     [[nodiscard]] virtual NomadString getTypeName() const = 0;
+    [[nodiscard]] virtual NomadString getSourceTypeName() const;
+    [[nodiscard]] virtual const Type* getActualType() const;
     [[nodiscard]] virtual TypeStorage getStorage() const = 0;
     [[nodiscard]] virtual NomadIndex getSize() const = 0;
     // Fixed contribution of one parameter value; zero means no slots.
-    // Event dispatch contributes its ID slot; the call site counts payload arguments separately.
     [[nodiscard]] virtual NomadIndex getParameterStackValueCount() const;
     [[nodiscard]] Runtime* getRuntime() const;
     [[nodiscard]] TypeId getId() const;
     [[nodiscard]] const NomadString& getDocumentation() const;
+    void setDocumentation(NomadString documentation);
     // Storage points to getSize() contiguous RuntimeValue slots. Zero-size types access no slots.
     // Initializes cleared, unowned storage with an owned default value. Does not run script constructors.
     // On failure, releases acquired resources and clears every slot. All overrides must honor this.
@@ -188,7 +190,7 @@ public:
     // Can an expression of `argumentType` be passed where a value of this type is expected?
     [[nodiscard]] virtual bool acceptsArgument(const Type* argumentType) const;
 
-    // Internal types (prefixed with `$`) cannot be declared in functions.
+    // Types without a public source spelling cannot be named in declarations.
     [[nodiscard]] bool isInternal() const;
 
     // Can the type hold a value or is it void?
@@ -206,7 +208,7 @@ public:
 
     // Return the type as a callback type or `nullptr` if it is not a callback
     [[nodiscard]] virtual const FunctionType* asCallback() const;
-    [[nodiscard]] virtual const EventType* asEvent() const;
+    [[nodiscard]] virtual const DelegateType* asDelegate() const;
     [[nodiscard]] virtual const EnumType* asEnum() const;
     [[nodiscard]] virtual const ClassType* asClassType() const;
     [[nodiscard]] virtual const CompositeType* asCompositeType() const;

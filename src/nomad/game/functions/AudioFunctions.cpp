@@ -3,6 +3,7 @@
 #include <nomad/game/Game.hpp>
 
 #include <nomad/game/Entity.hpp>
+#include <nomad/game/GameBindings.hpp>
 #include <nomad/game/Scene.hpp>
 
 #include <nomad/log/Logger.hpp>
@@ -11,36 +12,194 @@
 #include <nomad/game/resource/AudioObject.hpp>
 #include <nomad/game/resource/ResourceManager.hpp>
 
-#include <nomad/script/ClassType.hpp>
+#include <nomad/generated/game/Bindings.hpp>
+
 #include <nomad/script/Closure.hpp>
+#include <nomad/script/Property.hpp>
 #include <nomad/script/Runtime.hpp>
 #include <nomad/script/VirtualMachine.hpp>
 
 #include <nomad/system/Path.hpp>
 
+#include <utility>
+
 namespace nomad {
 
 namespace {
 
-AudioManager::CompletionCallback createCompletionCallback(
-    Game* game, const VirtualMachine* virtualMachine,
-    const NomadIndex parameterIndex
-) {
-    auto closure = std::shared_ptr(
-        virtualMachine->createClosure(
-            game->getRuntime(),
-            virtualMachine->getCallableIdParameter(parameterIndex)
-        )
-    );
-    const auto* context = game->getCurrentContext();
+Game& getGameForAudio(VirtualMachine& machine) {
+    return generated::game::GameHubInstance<Game>::getInstance(*machine.getRuntime()).getNative();
+}
+
+AudioManager& getGameAudio(VirtualMachine& machine) {
+    return *getGameForAudio(machine).getResources()->getAudio();
+}
+
+template<typename Fn>
+void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
+    try {
+        action();
+    } catch (const AudioException& error) {
+        virtualMachine->fault(error.what());
+    }
+}
+
+} // namespace
+
+void bindGameAudioHub(Runtime& runtime) {
+    const auto* volume = runtime.getHubProperty("game.audio.volume");
+    const auto* pauseAutomatically = runtime.getHubProperty("game.audio.pauseAutomatically");
+    const auto pauseAllId = runtime.getNativeFunctionId("game.audio.pauseAll");
+    const auto resumeAllId = runtime.getNativeFunctionId("game.audio.resumeAll");
+    const auto stopAllId = runtime.getNativeFunctionId("game.audio.stopAll");
+    if (
+        volume == nullptr ||
+        pauseAutomatically == nullptr ||
+        pauseAllId.isInvalid() ||
+        resumeAllId.isInvalid() ||
+        stopAllId.isInvalid()
+    ) {
+        throw GameException("Sound-effect bindings require script-declared game.audio properties and controls");
+    }
+
+    runtime.bindNativeFunction(volume->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setFloatResult(getGameAudio(*machine).getVolume());
+    });
+    runtime.bindNativeFunction(volume->getSetterCallableId(), [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).setVolume(machine->getFloatParameter(0));
+        });
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).getAudioPauseAutomatically());
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getSetterCallableId(), [](VirtualMachine* machine) {
+        getGameAudio(*machine).setAudioPauseAutomatically(machine->getBooleanParameter(0));
+    });
+    runtime.bindNativeFunction(pauseAllId, [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).pauseAll();
+        });
+    });
+    runtime.bindNativeFunction(resumeAllId, [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).resumeAll();
+        });
+    });
+    runtime.bindNativeFunction(stopAllId, [](VirtualMachine* machine) {
+        executeAudioAction(machine, [machine] {
+            getGameAudio(*machine).stopAll();
+        });
+    });
+}
+
+void bindGameMusicHub(Runtime& runtime) {
+    const auto* volume = runtime.getHubProperty("game.music.volume");
+    const auto* pauseAutomatically = runtime.getHubProperty("game.music.pauseAutomatically");
+    const auto* playing = runtime.getHubProperty("game.music.playing");
+    const auto* paused = runtime.getHubProperty("game.music.paused");
+    const auto* looping = runtime.getHubProperty("game.music.looping");
+    const auto playId = runtime.getNativeFunctionId("game.music.play");
+    const auto playOnceId = runtime.getNativeFunctionId("game.music.playOnce");
+    const auto playThenId = runtime.getNativeFunctionId("game.music.playThen");
+    const auto pauseId = runtime.getNativeFunctionId("game.music.pause");
+    const auto resumeId = runtime.getNativeFunctionId("game.music.resume");
+    const auto stopId = runtime.getNativeFunctionId("game.music.stop");
+    if (
+        volume == nullptr ||
+        pauseAutomatically == nullptr ||
+        playing == nullptr ||
+        paused == nullptr ||
+        looping == nullptr ||
+        playId.isInvalid() ||
+        playOnceId.isInvalid() ||
+        playThenId.isInvalid() ||
+        pauseId.isInvalid() ||
+        resumeId.isInvalid() ||
+        stopId.isInvalid()
+    ) {
+        throw GameException("Music bindings require script-declared game.music properties and controls");
+    }
+
+    runtime.bindNativeFunction(volume->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setFloatResult(getGameAudio(*machine).getMusicVolume());
+    });
+    runtime.bindNativeFunction(volume->getSetterCallableId(), [](VirtualMachine* machine) {
+        getGameAudio(*machine).setMusicVolume(machine->getFloatParameter(0));
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).getMusicPauseAutomatically());
+    });
+    runtime.bindNativeFunction(pauseAutomatically->getSetterCallableId(), [](VirtualMachine* machine) {
+        getGameAudio(*machine).setMusicPauseAutomatically(machine->getBooleanParameter(0));
+    });
+    runtime.bindNativeFunction(playing->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).isMusicPlaying());
+    });
+    runtime.bindNativeFunction(paused->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).isMusicPaused());
+    });
+    runtime.bindNativeFunction(looping->getGetterCallableId(), [](VirtualMachine* machine) {
+        machine->setBooleanResult(getGameAudio(*machine).isMusicLooping());
+    });
+    runtime.bindNativeFunction(playId, [](VirtualMachine* machine) {
+        auto& game = getGameForAudio(*machine);
+        (void)game.getResources()->getAudio()->playMusic(
+            pathFromUtf8(game.getResourcePath()),
+            machine->getStringParameter(0)->getString(),
+            true
+        );
+    });
+    runtime.bindNativeFunction(playOnceId, [](VirtualMachine* machine) {
+        auto& game = getGameForAudio(*machine);
+        (void)game.getResources()->getAudio()->playMusic(
+            pathFromUtf8(game.getResourcePath()),
+            machine->getStringParameter(0)->getString(),
+            false
+        );
+    });
+    runtime.bindNativeFunction(playThenId, [](VirtualMachine* machine) {
+        auto& game = getGameForAudio(*machine);
+        (void)game.getResources()->getAudio()->playMusic(
+            pathFromUtf8(game.getResourcePath()),
+            machine->getStringParameter(0)->getString(),
+            false,
+            game.createAudioCompletionCallback(
+                ClosureRef(machine->getParameter(1).asObject<Closure>())
+            )
+        );
+    });
+    runtime.bindNativeFunction(pauseId, [](VirtualMachine* machine) {
+        getGameAudio(*machine).pauseMusic();
+    });
+    runtime.bindNativeFunction(resumeId, [](VirtualMachine* machine) {
+        getGameAudio(*machine).resumeMusic();
+    });
+    runtime.bindNativeFunction(stopId, [](VirtualMachine* machine) {
+        getGameAudio(*machine).stopMusic();
+    });
+}
+
+NomadFloat Game::getVolume(VirtualMachine&) const {
+    return m_resourceManager->getAudio()->getMasterVolume();
+}
+
+void Game::setVolume(VirtualMachine& machine, const NomadFloat volume) {
+    executeAudioAction(&machine, [this, volume] {
+        m_resourceManager->getAudio()->setMasterVolume(volume);
+    });
+}
+
+std::function<void()> Game::createAudioCompletionCallback(ClosureRef closure) {
+    const auto* context = getCurrentContext();
     const auto* scene = context->getScene();
     const auto* entity = context->getThisEntity();
     const auto sceneId = scene == nullptr ? NOMAD_INVALID_ID : scene->getId();
     const auto entityId = entity == nullptr ? NOMAD_INVALID_ID : entity->getId();
 
-    return [game, closure = std::move(closure), sceneId, entityId] {
+    return [this, closure = std::move(closure), sceneId, entityId] {
         auto* callbackScene =
-            sceneId == NOMAD_INVALID_ID ? nullptr : game->getSceneById(sceneId);
+            sceneId == NOMAD_INVALID_ID ? nullptr : getSceneById(sceneId);
 
         if (sceneId != NOMAD_INVALID_ID && callbackScene == nullptr) {
             log::warning("Audio completion callback scene no longer exists");
@@ -57,358 +216,32 @@ AudioManager::CompletionCallback createCompletionCallback(
             return;
         }
 
-        game->executeFunction(closure.get(), callbackScene, callbackEntity);
+        executeFunction(closure.get(), callbackScene, callbackEntity);
     };
 }
 
-AudioObject* getAudioObject(VirtualMachine* virtualMachine) {
-    auto* audioObject = virtualMachine->getThisAs<AudioObject>();
-
-    if (audioObject->getResource() == nullptr) {
-        virtualMachine->fault("Audio resource is no longer available");
+generated::game::Audio Game::loadAudio(
+    VirtualMachine& machine,
+    const NomadString& audioName
+) {
+    if (machine.getRuntime() != m_runtime) {
+        throw GameException("Game hub requires a caller from its Runtime");
     }
 
-    return audioObject;
-}
-
-template<typename Fn>
-void executeAudioAction(VirtualMachine* virtualMachine, Fn&& action) {
-    try {
-        action();
-    } catch (const AudioException& error) {
-        virtualMachine->fault(error.what());
-    }
-}
-
-} // namespace
-
-void Game::initAudioFunctions() {
-    log::debug("Initializing audio functions");
-
-    const auto audioHubId = m_runtime->getHubId("game.audio");
-    const auto musicHubId = m_runtime->getHubId("game.music");
-    const auto* audioType = static_cast<const ClassType*>(m_runtime->getTypeByName("Audio"));
-    if (audioType == nullptr) {
-        raiseError("Audio type is not registered");
-    }
-    const auto audioTypeId = m_runtime->getTypeId("Audio");
-
-    const auto loadAudioFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "load",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            auto* audio = m_resourceManager->getAudio();
-
-            if (!audio->isAvailable()) {
-                virtualMachine->fault("Audio playback is unavailable");
-            }
-
-            executeAudioAction(virtualMachine, [&] {
-                auto* object = audio->createAudioObject(resourceName);
-                if (object == nullptr) {
-                    virtualMachine->fault("Failed to load Audio '" + resourceName + "'");
-                }
-                virtualMachine->getResult().setObjectValue(object);
-            });
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a preloaded sound effect.")
-            )
-        },
-        audioType,
-        NomadDoc("Creates a controllable audio instance for a preloaded sound effect.")
-    );
-
-    const auto pauseAllFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "pauseAll",
-        [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [this] {
-                m_resourceManager->getAudio()->pauseAll();
-            });
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Pauses every playing sound effect.")
-    );
-
-    const auto resumeAllFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "resumeAll",
-        [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [this] {
-                m_resourceManager->getAudio()->resumeAll();
-            });
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Resumes every paused sound effect.")
-    );
-
-    const auto stopAllFunctionId = m_runtime->registerHubNativeFunction(
-        audioHubId,
-        "stopAll",
-        [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [this] {
-                m_resourceManager->getAudio()->stopAll();
-            });
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Stops every playing or paused sound effect.")
-    );
-
-    const auto volumeId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getFloatType(),
-        .name = "volume",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setFloatValue(getAudioObject(virtualMachine)->getVolume());
-        },
-        .setter = [](VirtualMachine* virtualMachine, const RuntimeValue& value) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->setVolume(value.getFloatValue());
-            });
-        },
-        .documentation = NomadDoc("The sound-effect instance volume from 0.0 to 1.0.")
-    });
-
-    const auto playingId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getBooleanType(),
-        .name = "playing",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setBooleanValue(getAudioObject(virtualMachine)->isPlaying());
-        },
-        .setter = {},
-        .documentation = NomadDoc("Whether the sound effect is currently playing.")
-    });
-
-    const auto pausedId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getBooleanType(),
-        .name = "paused",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setBooleanValue(getAudioObject(virtualMachine)->isPaused());
-        },
-        .setter = {},
-        .documentation = NomadDoc("Whether the sound effect is currently paused.")
-    });
-
-    const auto loopingId = m_runtime->registerNativeClassProperty(audioTypeId, {
-        .valueType = m_runtime->getBooleanType(),
-        .name = "looping",
-        .getter = [](VirtualMachine* virtualMachine, RuntimeValue& result) {
-            result.setBooleanValue(getAudioObject(virtualMachine)->isLooping());
-        },
-        .setter = {},
-        .documentation = NomadDoc("Whether the sound effect will repeat indefinitely.")
-    });
-    if (volumeId.isInvalid() || playingId.isInvalid() || pausedId.isInvalid() || loopingId.isInvalid()) {
-        raiseError("Failed to register Audio properties");
+    auto* audio = m_resourceManager->getAudio();
+    if (!audio->isAvailable()) {
+        machine.fault("Audio playback is unavailable");
     }
 
-    const auto playId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "play",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playOnce();
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect once from the beginning.")
+    auto object = AudioObjectRef{};
+    executeAudioAction(&machine, [&] {
+        object = AudioObjectRef::adopt(audio->createAudioObject(audioName));
+        if (object == nullptr) {
+            machine.fault("Failed to load Audio '" + audioName + "'");
+        }
     });
 
-    const auto playLoopId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "playLoop",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playLoop();
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect repeatedly.")
-    });
-
-    const auto playOnceThenId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "playOnceThen",
-        .parameters = {{
-            m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType())->getId(),
-            "callback",
-            NomadParamDoc("Function to execute after the sound effect finishes.")
-        }},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [this](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->playOnceThen(createCompletionCallback(this, virtualMachine, 0));
-            });
-        },
-        .documentation = NomadDoc("Plays the sound effect once and invokes a callback when it finishes.")
-    });
-
-    const auto pauseId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "pause",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->pause();
-            });
-        },
-        .documentation = NomadDoc("Pauses the sound effect.")
-    });
-
-    const auto resumeId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "resume",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->resume();
-            });
-        },
-        .documentation = NomadDoc("Resumes the paused sound effect.")
-    });
-
-    const auto stopId = m_runtime->registerNativeClassMethod(audioTypeId, {
-        .name = "stop",
-        .parameters = {},
-        .returnTypeId = m_runtime->getTypeId("void"),
-        .function = [](VirtualMachine* virtualMachine) {
-            executeAudioAction(virtualMachine, [&] {
-                getAudioObject(virtualMachine)->stop();
-            });
-        },
-        .documentation = NomadDoc("Stops the sound effect.")
-    });
-    if (playId.isInvalid() || playLoopId.isInvalid() || playOnceThenId.isInvalid() ||
-        pauseId.isInvalid() || resumeId.isInvalid() || stopId.isInvalid()) {
-        raiseError("Failed to register Audio methods");
-    }
-
-    const auto playMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "play",
-        [this](const VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            (void)m_resourceManager->getAudio()->playMusic(
-                pathFromUtf8(m_options.resourcePath),
-                resourceName,
-                true
-            );
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a streamed music resource.")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Streams and repeatedly plays a music resource from the music directory.")
-    );
-
-    const auto playMusicOnceFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "playOnce",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            (void)m_resourceManager->getAudio()->playMusic(
-                pathFromUtf8(m_options.resourcePath),
-                resourceName,
-                false
-            );
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a streamed music resource.")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Streams and plays a music resource once from the music directory.")
-    );
-
-    const auto playMusicThenFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "playThen",
-        [this](VirtualMachine* virtualMachine) {
-            const auto& resourceName = virtualMachine->getStringParameter(0)->getString();
-            (void)m_resourceManager->getAudio()->playMusic(
-                pathFromUtf8(m_options.resourcePath),
-                resourceName,
-                false,
-                createCompletionCallback(this, virtualMachine, 1)
-            );
-        },
-        {
-            defParameter(
-                "name",
-                m_runtime->getStringType(),
-                NomadParamDoc("The extensionless dotted name of a streamed music resource.")
-            ),
-            defParameter(
-                "callback",
-                m_runtime->getTypeManager().getCallbackType({}, m_runtime->getVoidType()),
-                NomadParamDoc("Function to execute after the music finishes.")
-            )
-        },
-        m_runtime->getVoidType(),
-        NomadDoc("Streams a music resource once and invokes a callback when it finishes.")
-    );
-
-    const auto pauseMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "pause",
-        [this](VirtualMachine* /*virtualMachine*/) {
-            m_resourceManager->getAudio()->pauseMusic();
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Pauses the current music track.")
-    );
-
-    const auto resumeMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "resume",
-        [this](VirtualMachine* /*virtualMachine*/) {
-            m_resourceManager->getAudio()->resumeMusic();
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Resumes the paused music track.")
-    );
-
-    const auto stopMusicFunctionId = m_runtime->registerHubNativeFunction(
-        musicHubId,
-        "stop",
-        [this](VirtualMachine* /*virtualMachine*/) {
-            m_resourceManager->getAudio()->stopMusic();
-        },
-        {},
-        m_runtime->getVoidType(),
-        NomadDoc("Stops the current music track and releases its stream.")
-    );
-
-    if (
-        loadAudioFunctionId.isInvalid() ||
-        pauseAllFunctionId.isInvalid() ||
-        resumeAllFunctionId.isInvalid() ||
-        stopAllFunctionId.isInvalid() ||
-        playMusicFunctionId.isInvalid() ||
-        playMusicOnceFunctionId.isInvalid() ||
-        playMusicThenFunctionId.isInvalid() ||
-        pauseMusicFunctionId.isInvalid() ||
-        resumeMusicFunctionId.isInvalid() ||
-        stopMusicFunctionId.isInvalid()
-    ) {
-        raiseError("Failed to register audio and music hub functions");
-    }
-
+    return generated::game::Audio(machine, object.get());
 }
 
 } // namespace nomad

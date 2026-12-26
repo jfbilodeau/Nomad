@@ -41,7 +41,8 @@ BOOST_AUTO_TEST_CASE(stream_and_string_diagnostics_preserve_locations_and_append
 }
 
 BOOST_AUTO_TEST_CASE(instruction_dump_formats_existing_code_without_compiling_or_executing) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     auto calls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++calls; }, {}, runtime.getVoidType(), "");
@@ -67,7 +68,8 @@ BOOST_AUTO_TEST_CASE(instruction_dump_formats_existing_code_without_compiling_or
 }
 
 BOOST_AUTO_TEST_CASE(instruction_dump_skips_analysis_only_callables) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_REQUIRE(compileSources({{{"main", {"editor:main", "return 42"}}}, {}},
         *compiler, CompilationTarget::Analysis).succeeded());
@@ -77,7 +79,8 @@ BOOST_AUTO_TEST_CASE(instruction_dump_skips_analysis_only_callables) {
 }
 
 BOOST_AUTO_TEST_CASE(instruction_dump_keeps_struct_signatures_logical_without_executing) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     auto calls = 0;
     runtime.registerNativeFunction("probe", [&](VirtualMachine*) { ++calls; }, {}, runtime.getVoidType(), "");
@@ -111,7 +114,8 @@ BOOST_AUTO_TEST_CASE(instruction_dump_keeps_struct_signatures_logical_without_ex
 
 BOOST_AUTO_TEST_CASE(configured_compilation_preserves_targets_hooks_diagnostics_and_execution_boundaries) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto virtualMachine = runtime.createVirtualMachine();
         auto compiler = runtime.createCompiler();
         auto calls = 0;
@@ -156,7 +160,8 @@ BOOST_AUTO_TEST_CASE(configured_compilation_preserves_targets_hooks_diagnostics_
 }
 
 BOOST_AUTO_TEST_CASE(compilation_results_own_loading_diagnostics_and_preserve_counts_and_locations) {
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     SourceBatch sources{
         {},
@@ -179,7 +184,8 @@ BOOST_AUTO_TEST_CASE(compilation_results_own_loading_diagnostics_and_preserve_co
 
 BOOST_AUTO_TEST_CASE(configured_compilation_returns_script_diagnostics_for_both_targets) {
     for (const auto target : {CompilationTarget::Analysis, CompilationTarget::Executable}) {
-        Runtime runtime;
+        const auto runtimeOwner = Runtime::create();
+        auto& runtime = *runtimeOwner;
         auto compiler = runtime.createCompiler();
         const auto result = compileSources(
             {{{"invalid", {"editor:invalid", "return unknownIdentifier"}}}, {}}, *compiler, target

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <nomad/script/NomadObject.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 
 #include <span>
@@ -10,7 +11,10 @@
 
 namespace nomad {
 
+class ArrayObject;
 class Type;
+
+using ArrayObjectRef = Reference<ArrayObject>;
 
 class ArrayObject : public NomadObject {
 public:
@@ -18,7 +22,7 @@ public:
 
     [[nodiscard]] const Type* getElementType() const;
     [[nodiscard]] NomadIndex getCount() const;
-    [[nodiscard]] std::unique_ptr<ArrayObject> createCopy() const;
+    [[nodiscard]] ArrayObjectRef createCopy() const;
     [[nodiscard]] virtual NomadIndex getDimensionCount() const = 0;
     [[nodiscard]] virtual NomadIndex getDimensionSize(NomadIndex dimension) const = 0;
 

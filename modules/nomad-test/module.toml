@@ -1,0 +1,7 @@
+schema = 1
+
+[module]
+name = "test"
+
+[nomad]
+modules = ["collections", "system"]

@@ -56,6 +56,44 @@ AstNode::AstNode(const NomadIndex line, const NomadIndex column) {
     m_span.endColumn = column;
 }
 
+bool AstNode::usesReceiver() const {
+    return false;
+}
+
+bool AssignmentStatement::usesReceiver() const {
+    return m_identifier == "this" || m_identifier.starts_with("this.") || m_expression->usesReceiver();
+}
+
+bool MemberAssignmentStatement::usesReceiver() const {
+    return m_target->usesReceiver() || m_expression->usesReceiver();
+}
+
+bool ExpressionStatement::usesReceiver() const {
+    return m_expression->usesReceiver();
+}
+
+bool StatementList::usesReceiver() const {
+    return std::ranges::any_of(m_statements, [](const auto& statement) {
+        return statement->usesReceiver();
+    });
+}
+
+bool FunctionNode::usesReceiver() const {
+    return m_statements.usesReceiver();
+}
+
+bool FunctionDeclaration::usesReceiver() const {
+    return m_body != nullptr && m_body->usesReceiver();
+}
+
+bool ConstDeclaration::usesReceiver() const {
+    return m_initializer != nullptr && m_initializer->usesReceiver();
+}
+
+bool EventHandlerDeclaration::usesReceiver() const {
+    return m_handler != nullptr && m_handler->usesReceiver();
+}
+
 void AstNode::raiseException(const NomadString& message) const {
     throw AstException(message, m_span.startLine, m_span.startColumn, m_span.endLine, m_span.endColumn);
 }
@@ -182,6 +220,30 @@ const Expression* AssignmentStatement::getExpression() const {
     return m_expression.get();
 }
 
+PropertyDeclaration::PropertyDeclaration(
+    const NomadIndex line,
+    const NomadIndex column,
+    NomadString name,
+    const PropertyId id
+):
+    Statement(line, column),
+    m_name(std::move(name)),
+    m_propertyId(id)
+{
+}
+
+const NomadString& PropertyDeclaration::getName() const {
+    return m_name;
+}
+
+PropertyId PropertyDeclaration::getPropertyId() const {
+    return m_propertyId;
+}
+
+NomadBoolean PropertyDeclaration::isDeclaration() const {
+    return true;
+}
+
 VariableId AssignmentStatement::getStagingVariable() const {
     return m_stagingVariable;
 }
@@ -214,15 +276,13 @@ void HubInitializerStatement::setInitialValue(std::unique_ptr<InterpreterValue> 
 }
 
 void HubInitializerStatement::onResolve(CompilerContext* context, ScriptCallableBase* /*function*/) {
-    CompilerContext initializerContext(context->getCompiler(), context->getMode(), nullptr, true);
-    initializerContext.setHub(m_hub);
+    const CompilerHubInitializerScope initializerScope(*context, m_hub);
     try {
-        AssignmentStatement::onResolve(&initializerContext, m_sourceFunction);
+        AssignmentStatement::onResolve(context, m_sourceFunction);
     } catch (const AstException& exception) {
-        initializerContext.addError(exception.what(), getSourceName(),
+        context->addError(exception.what(), getSourceName(),
             exception.getLine(), exception.getColumn());
     }
-    context->addDiagnostics(initializerContext.getDiagnostics());
 }
 
 void HubInitializerStatement::onCompile(Compiler* compiler, ScriptCallableBase* function) {
@@ -251,7 +311,9 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
     if (compiler->getReceiverType(function) != nullptr && m_identifier.starts_with("this.")) {
         const auto* property = compiler->resolveClassField(
             context, function, m_identifier.substr(5), expressionType,
-            context->getRuntime()->getConstructor(function->getId()) != nullptr, getLine(), getColumn()
+            context->getRuntime()->getConstructor(function->getId()) != nullptr ||
+                compiler->isObjectScriptInitializer(function),
+            getLine(), getColumn()
         );
         if (property != nullptr && expressionType != nullptr && expressionType->isStruct() &&
             m_stagingVariable.isInvalid()) {
@@ -415,6 +477,23 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
         // Make sure type is unknown or the same as the expression.
         const auto variableType = runtime->getContextVariableType(identifier.contextVariableId);
 
+        const auto registeredName = compiler->resolveDeclarationName(m_identifier, function);
+        if (context->isHubInitializer() && runtime->canAccessDeclaration(registeredName)) {
+            if (const auto* privateType = runtime->getInaccessibleType(expressionType)) {
+                reportError(
+                    context, 
+                    function, 
+                    "Public hub variable '" + 
+                        runtime->getDeclarationName(registeredName) +
+                        "' exposes private type '" + 
+                        runtime->getDeclarationName(privateType->getTypeName()) + 
+                        "'"
+                );
+
+                return;
+            }
+        }
+
         if (variableType != nullptr && variableType != expressionType) {
             reportError(
                 context,
@@ -426,7 +505,7 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
         }
 
         if (variableType == nullptr) {
-            runtime->registerOrUpdateContextVariable(m_identifier, expressionType);
+            runtime->registerOrUpdateContextVariable(registeredName, expressionType);
         }
         break;
     }
@@ -445,7 +524,7 @@ void AssignmentStatement::onResolve(CompilerContext* context, ScriptCallableBase
     case IdentifierType::ScriptFunction:
         reportError(context, function, "Cannot assign value to function '" + m_identifier + "'");
         break;
-    case IdentifierType::Event:
+    case IdentifierType::Delegate:
         reportError(context, function, "Cannot assign value to event type '" + m_identifier + "'");
         break;
     case IdentifierType::Parameter:
@@ -473,7 +552,7 @@ void AssignmentStatement::onCompile(Compiler* compiler, ScriptCallableBase* func
     if (m_stagingVariable.isValid()) {
         if (const auto* receiver = compiler->getReceiverType(function);
             receiver != nullptr && m_identifier.starts_with("this.")) {
-            const auto* property = receiver->asClassType()->getProperty(m_identifier.substr(5));
+            const auto* property = receiver->asClassType()->getVariable(m_identifier.substr(5));
             StorageLocation(property).emitAssignment(*compiler, function, *m_expression, m_stagingVariable);
             return;
         }
@@ -499,12 +578,12 @@ void AssignmentStatement::onCompile(Compiler* compiler, ScriptCallableBase* func
 
     if (const auto* receiverType = compiler->getReceiverType(function);
         receiverType != nullptr && m_identifier.starts_with("this.")) {
-        const auto* property = receiverType->asClassType()->getProperty(m_identifier.substr(5));
+        const auto* property = receiverType->asClassType()->getVariable(m_identifier.substr(5));
         if (property == nullptr) {
             compiler->reportInternalError("Unresolved class field: " + m_identifier);
         }
         compiler->addLoadReceiver(function, ExpressionTarget::Intermediate);
-        compiler->addStoreProperty(property->getId());
+        compiler->addStoreVariable(property->getId());
         m_expression->getType()->emitFreeResult(*compiler);
         receiverType->emitFreeIntermediate(*compiler);
         return;

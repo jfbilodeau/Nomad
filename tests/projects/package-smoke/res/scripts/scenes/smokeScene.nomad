@@ -1,6 +1,8 @@
-scene.camera.setPosition 400.0 240.0
+params target:Scene
 
-scene.loadInputMapping "controls"
+target.setCameraPosition 400.0 240.0
 
-scene.createEntity entities.instructions 24.0 24.0 1
-scene.createEntity entities.pointer 400.0 240.0 2
+target.loadInputMapping "controls"
+
+target.createEntityByName "entities.instructions" 24.0 24.0 1
+target.createEntityByName "entities.pointer" 400.0 240.0 2

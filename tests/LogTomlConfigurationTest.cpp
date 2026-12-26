@@ -7,9 +7,11 @@
 #include <nomad/script/Runtime.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModuleHostToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
+#include <ModuleTestFixture.hpp>
 #include <TestDirectory.hpp>
 
 #include <boost/dll/shared_library.hpp>
@@ -63,7 +65,8 @@ struct LogActivationFixture {
     TestDirectory directory{"nomad-log-activation"};
     boost::dll::shared_library library;
     Logger logger;
-    Runtime runtime;
+    std::unique_ptr<Runtime> runtimeOwner = Runtime::create();
+    Runtime& runtime = *runtimeOwner;
     ModuleCallbacks callbacks;
 
     LogActivationFixture() {
@@ -76,11 +79,14 @@ struct LogActivationFixture {
     void load(const NomadStringView text) {
         const auto configuration = NomadConfiguration::parse(text);
         auto compiler = runtime.createCompiler();
+        ModuleHostToolsImpl tools(&runtime, compiler.get(), logger);
         ModuleContext context{
-            &runtime, compiler.get(), &configuration, &logger, ModuleMode::Application,
-            directory.getPath(), {}, {}, {}, {}, {}, nullptr
+            .configuration = &configuration,
+            .mode = ModuleMode::Application,
+            .projectDirectory = directory.getPath(),
+            .tools = tools
         };
-        library.get<RegisterModuleFn>("registerModule")(&context, &callbacks);
+        library.get<ConfigureModuleFn>("configureModule")(&context, &callbacks);
     }
 
     [[nodiscard]] NomadString read(const NomadPath& path) const {
@@ -233,7 +239,8 @@ BOOST_AUTO_TEST_CASE(rejects_invalid_shapes_unknown_fields_and_invalid_values) {
 }
 
 BOOST_AUTO_TEST_CASE(tooling_modes_validate_without_changing_the_logger) {
-    const TestDirectory directory("log-toml-host");
+    ModuleTestFixture fixture;
+    const auto& directory = fixture.getDirectory();
     const auto modules = resolveModules(getSdkDirectory() / "modules", {"log"});
     auto& logger = log::getLogger();
     const auto level = logger.getLogLevel();
@@ -244,13 +251,13 @@ BOOST_AUTO_TEST_CASE(tooling_modes_validate_without_changing_the_logger) {
             "[log]\nlevel = 'critical'\ndelivery-mode = 'synchronous'\n"
             "[[log.sinks]]\ntype = 'file'\n"
         );
-        const auto host = ModuleHost::create(configuration, directory.getPath(), modules, {}, mode);
+        fixture.start(modules, mode, configuration);
         BOOST_TEST((logger.getLogLevel() == level));
         BOOST_TEST((logger.getDeliveryMode() == deliveryMode));
         BOOST_TEST(logger.getSink(memoryId) != nullptr);
         BOOST_TEST(std::filesystem::is_empty(directory.getPath()));
-        BOOST_CHECK_EXCEPTION((void)ModuleHost::create(
-            NomadConfiguration::parse("[log]\nlevel = 'invalid'"), directory.getPath(), modules, {}, mode
+        BOOST_CHECK_EXCEPTION((void)fixture.start(
+            modules, mode, NomadConfiguration::parse("[log]\nlevel = 'invalid'")
         ), NomadException, [](const auto& error) {
             return NomadStringView(error.what()).find("log.level") != NomadStringView::npos;
         });

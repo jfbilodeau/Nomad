@@ -6,18 +6,18 @@
 
 namespace nomad {
 
-class StructMemberDeclaration;
+class CompositeMemberDeclaration;
 
 class StructFieldInitializerStatement final : public Statement {
 public:
-    explicit StructFieldInitializerStatement(StructMemberDeclaration* member);
+    explicit StructFieldInitializerStatement(CompositeMemberDeclaration* member);
 
 protected:
     void onResolve(CompilerContext* context, ScriptCallableBase* function) override;
     void onCompile(Compiler* compiler, ScriptCallableBase* function) override;
 
 private:
-    StructMemberDeclaration* m_member;
+    CompositeMemberDeclaration* m_member;
     VariableId m_stagingVariable = VariableId::INVALID;
 };
 

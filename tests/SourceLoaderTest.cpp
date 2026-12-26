@@ -94,6 +94,112 @@ BOOST_AUTO_TEST_CASE(empty_script_roots_disable_disk_discovery)
     BOOST_TEST(resolveScriptPaths(configuration, std::filesystem::current_path()).empty());
 }
 
+BOOST_AUTO_TEST_CASE(test_entries_do_not_collide_with_production_entries_and_keep_source_paths) {
+    TestDirectory directory("nomad_test_source_identity");
+    directory.write("scripts/main.nomad", "return 7");
+    const auto testPath = directory.write("tests/main.nomad", "return 42");
+    auto roots = getTestSourceRoots({}, directory.getPath());
+    roots.push_back({directory.getPath() / "scripts"});
+    const auto batch = loadSourceRoots(roots);
+    BOOST_REQUIRE(batch.diagnostics.empty());
+    BOOST_REQUIRE(batch.sources.size() == 2U);
+    BOOST_TEST(batch.sources[0].scriptName == "$tests.1.main");
+    BOOST_TEST(batch.sources[0].owner.empty());
+    BOOST_TEST(batch.sources[0].relativePath == NomadPath{"main.nomad"});
+    BOOST_REQUIRE(batch.sources[0].source.filePath.has_value());
+    BOOST_TEST(*batch.sources[0].source.filePath == testPath);
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    BOOST_REQUIRE(compileSources(batch, *compiler).succeeded());
+    BOOST_TEST(runtime.getScriptFunctionId("main").isValid());
+    BOOST_TEST(runtime.getScriptFunctionId("$tests.1.main").isValid());
+}
+
+BOOST_AUTO_TEST_CASE(configured_test_roots_preserve_same_named_files_and_module_ownership) {
+    TestDirectory directory("nomad_test_source_roots");
+    directory.write("module/module.toml",
+        "schema = 1\n[module]\nname = 'sample'\n[nomad]\nmodules = ['dependency']\n"
+        "[tests]\ndirectories = ['specifications', 'integration']\n");
+    directory.write("module/specifications/main.nomad", "return 1");
+    directory.write("module/integration/main.nomad", "return 2");
+    directory.write("module/tests/ignored.nomad", "invalid source");
+    directory.write("dependency/tests/ignored.nomad", "invalid source");
+    const auto module = loadModuleManifest(directory.getPath() / "module");
+    const auto batch = loadSourceRoots(getTestSourceRoots(module));
+    BOOST_REQUIRE(batch.diagnostics.empty());
+    BOOST_REQUIRE(batch.sources.size() == 2U);
+    BOOST_TEST(batch.sources[0].scriptName == "$sample.$tests.1.main");
+    BOOST_TEST(batch.sources[1].scriptName == "$sample.$tests.2.main");
+    BOOST_TEST(batch.sources[0].owner == "sample");
+    BOOST_TEST(batch.sources[1].owner == "sample");
+    BOOST_TEST(batch.sources[0].relativePath == NomadPath{"main.nomad"});
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
+    auto compiler = runtime.createCompiler();
+    BOOST_TEST(compileSources(batch, *compiler).succeeded());
+}
+
+BOOST_AUTO_TEST_CASE(ordinary_roots_exclude_nested_tests_and_their_editor_overrides_until_opted_in) {
+    TestDirectory directory("nomad_test_source_exclusion");
+    directory.write("scripts/main.nomad", "return 1");
+    const auto testPath = directory.write("scripts/specifications/main.nomad", "invalid source");
+    const auto configuration = NomadConfiguration::parse(
+        "[tests]\ndirectories = ['scripts/specifications']\n"
+    );
+    const auto tests = getTestSourceRoots(configuration, directory.getPath());
+    std::vector<SourceRoot> roots{{directory.getPath() / "scripts", {}, true, {tests.front().path}}};
+    const std::vector<ScriptSource> overrides{
+        {"ignored.name", {"editor:test", "return 42", testPath}}
+    };
+    const auto ordinary = loadSourceRoots(roots, overrides);
+    BOOST_REQUIRE(ordinary.diagnostics.empty());
+    BOOST_REQUIRE(ordinary.sources.size() == 1U);
+    BOOST_TEST(ordinary.sources.front().scriptName == "main");
+    roots.insert(roots.end(), tests.begin(), tests.end());
+    const auto selected = loadSourceRoots(roots, overrides);
+    BOOST_REQUIRE(selected.diagnostics.empty());
+    BOOST_REQUIRE(selected.sources.size() == 2U);
+    BOOST_TEST(selected.sources.front().scriptName == "$tests.1.main");
+    BOOST_TEST(selected.sources.front().source.sourceName == "editor:test");
+    BOOST_TEST(selected.sources.front().source.text == "return 42");
+}
+
+BOOST_AUTO_TEST_CASE(test_roots_allow_missing_defaults_but_report_missing_or_non_directory_explicit_roots) {
+    TestDirectory directory("nomad_missing_test_roots");
+    const auto implicit = loadSourceRoots(getTestSourceRoots({}, directory.getPath()));
+    BOOST_TEST(implicit.sources.empty());
+    BOOST_TEST(implicit.diagnostics.empty());
+    const auto configured = NomadConfiguration::parse("[tests]\ndirectories = ['tests']\n");
+    const auto missing = loadSourceRoots(getTestSourceRoots(configured, directory.getPath()));
+    BOOST_REQUIRE(missing.diagnostics.size() == 1U);
+    BOOST_TEST(missing.diagnostics.front().message.find("Path does not exist") != NomadString::npos);
+    directory.write("tests", "not a directory");
+    const auto invalid = loadSourceRoots(getTestSourceRoots(configured, directory.getPath()));
+    BOOST_REQUIRE(invalid.diagnostics.size() == 1U);
+    BOOST_TEST(invalid.diagnostics.front().message.find("Expected a source directory") != NomadString::npos);
+    const auto disabled = NomadConfiguration::parse("[tests]\ndirectories = []\n");
+    BOOST_TEST(getTestSourceRoots(disabled, directory.getPath()).empty());
+}
+
+BOOST_AUTO_TEST_CASE(test_directory_configuration_rejects_invalid_types_paths_and_overlaps) {
+    for (const auto* text : {
+        "tests = false",
+        "[tests]\ndirectories = false",
+        "[tests]\ndirectories = ['tests', 42]",
+        "[tests]\ndirectories = ['']",
+        "[tests]\ndirectories = ['.']",
+        "[tests]\ndirectories = ['../outside']",
+        "[tests]\ndirectories = ['/outside']",
+        "[tests]\ndirectories = ['tests', 'tests/nested']",
+        "[tests]\ndirectories = ['Tests', 'tests']"
+    }) {
+        BOOST_TEST_CONTEXT(text) {
+            BOOST_CHECK_THROW((void)getTestPaths(NomadConfiguration::parse(text)), NomadConfigurationException);
+        }
+    }
+}
+
 BOOST_AUTO_TEST_CASE(compiler_rejects_invalid_script_sections_and_directory_lists)
 {
     for (const auto text : {
@@ -141,10 +247,12 @@ BOOST_AUTO_TEST_CASE(editor_text_replaces_disk_snapshot_and_keeps_discovered_scr
     BOOST_TEST(batch.sources[0].source.text == "return 42");
     BOOST_REQUIRE(batch.sources[0].source.filePath.has_value());
     BOOST_TEST(*batch.sources[0].source.filePath == path);
-    Runtime editorRuntime;
+    const auto editorRuntimeOwner = Runtime::create();
+    auto& editorRuntime = *editorRuntimeOwner;
     auto editorCompiler = editorRuntime.createCompiler();
     BOOST_TEST(compileSources(batch, *editorCompiler).succeeded());
-    Runtime diskRuntime;
+    const auto diskRuntimeOwner = Runtime::create();
+    auto& diskRuntime = *diskRuntimeOwner;
     auto diskCompiler = diskRuntime.createCompiler();
     BOOST_TEST(!compileSources(loadSourcePaths(std::vector{path}), *diskCompiler).succeeded());
 }
@@ -165,7 +273,8 @@ BOOST_AUTO_TEST_CASE(overrides_include_new_file_backed_and_untitled_scripts)
     BOOST_TEST(batch.sources[0].scriptName == "bonus");
     BOOST_TEST(!batch.sources[0].source.filePath.has_value());
     BOOST_TEST(batch.sources[1].scriptName == "helpers.answer");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
     BOOST_TEST(!std::filesystem::exists(path));
@@ -181,7 +290,8 @@ BOOST_AUTO_TEST_CASE(explicit_missing_file_uses_editor_snapshot_without_loading_
     BOOST_REQUIRE(batch.diagnostics.empty());
     BOOST_REQUIRE(batch.sources.size() == 1U);
     BOOST_TEST(batch.sources[0].scriptName == "answer");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
     BOOST_TEST(!std::filesystem::exists(path));
@@ -200,7 +310,8 @@ BOOST_AUTO_TEST_CASE(path_identity_handles_relative_and_lexically_equivalent_pat
     BOOST_REQUIRE(batch.diagnostics.empty());
     BOOST_REQUIRE(batch.sources.size() == 1U);
     BOOST_TEST(batch.sources[0].source.sourceName == "editor:answer");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
 }
@@ -218,7 +329,8 @@ BOOST_AUTO_TEST_CASE(duplicate_file_overrides_report_an_error_instead_of_choosin
     BOOST_REQUIRE(batch.diagnostics.size() == 1U);
     BOOST_TEST(batch.diagnostics[0].sourceName == "editor:second");
     BOOST_TEST(batch.diagnostics[0].message.find("Duplicate source override") != NomadString::npos);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
 }
@@ -233,7 +345,8 @@ BOOST_AUTO_TEST_CASE(untitled_identity_uses_exact_source_name_not_script_name)
 
     BOOST_REQUIRE(batch.diagnostics.size() == 1U);
     BOOST_TEST(batch.diagnostics[0].sourceName == "untitled:document");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
 }
@@ -247,7 +360,8 @@ BOOST_AUTO_TEST_CASE(different_documents_with_same_script_name_remain_a_compilat
 
     BOOST_TEST(batch.diagnostics.empty());
     BOOST_REQUIRE(batch.sources.size() == 2U);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(batch, *compiler);
     BOOST_TEST(!result.succeeded());
@@ -265,7 +379,8 @@ BOOST_AUTO_TEST_CASE(unrelated_disk_loading_failures_are_not_suppressed)
     BOOST_REQUIRE(batch.diagnostics.size() == 1U);
     BOOST_TEST(batch.diagnostics[0].message == "Path does not exist");
     BOOST_REQUIRE(batch.sources.size() == 1U);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
 }
@@ -280,7 +395,8 @@ BOOST_AUTO_TEST_CASE(empty_backing_paths_are_errors_not_untitled_documents)
     BOOST_REQUIRE(batch.diagnostics.size() == 1U);
     BOOST_TEST(batch.diagnostics[0].sourceName == "editor:answer");
     BOOST_TEST(batch.sources.empty());
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
 }
@@ -290,10 +406,12 @@ BOOST_AUTO_TEST_CASE(removing_override_restores_disk_snapshot)
     TestDirectory directory("nomad_overlay_close");
     const auto path = directory.write("answer.nomad", "return missing");
     const std::vector<ScriptSource> overrides{{"answer", {"editor:answer", "return 42", path}}};
-    Runtime editorRuntime;
+    const auto editorRuntimeOwner = Runtime::create();
+    auto& editorRuntime = *editorRuntimeOwner;
     auto editorCompiler = editorRuntime.createCompiler();
     BOOST_TEST(compileSources(loadSourcePaths(std::vector{directory.getPath()}, overrides), *editorCompiler).succeeded());
-    Runtime diskRuntime;
+    const auto diskRuntimeOwner = Runtime::create();
+    auto& diskRuntime = *diskRuntimeOwner;
     auto diskCompiler = diskRuntime.createCompiler();
     BOOST_TEST(!compileSources(loadSourcePaths(std::vector{directory.getPath()}), *diskCompiler).succeeded());
 }
@@ -305,7 +423,8 @@ BOOST_AUTO_TEST_CASE(overlay_diagnostics_use_editor_source_name_and_current_text
     const std::vector<ScriptSource> overrides{
         {"answer", {"editor:answer", "value = 1\nreturn missing", path}}
     };
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     const auto result = compileSources(loadSourcePaths(std::vector{directory.getPath()}, overrides), *compiler);
 
@@ -334,7 +453,8 @@ BOOST_AUTO_TEST_CASE(module_sources_keep_owner_relative_path_and_application_fil
     BOOST_TEST(batch.sources[1].source.sourceName == pathToGenericUtf8(modulePath));
     BOOST_TEST(batch.sources[2].scriptName == "main");
     BOOST_TEST(batch.sources[2].owner.empty());
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
 }
@@ -351,7 +471,8 @@ BOOST_AUTO_TEST_CASE(module_ownership_wins_over_repeated_or_overlapping_applicat
     BOOST_REQUIRE(batch.sources.size() == 1U);
     BOOST_TEST(batch.sources[0].scriptName == "$os.main");
     BOOST_TEST(batch.sources[0].owner == "os");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
 }
@@ -364,7 +485,8 @@ BOOST_AUTO_TEST_CASE(dotted_module_identity_collisions_and_conflicting_owners_ar
     const auto batch = loadSourceRoots(roots);
     BOOST_REQUIRE(batch.diagnostics.size() == 1U);
     BOOST_TEST(batch.diagnostics[0].message.find("$os.utilities.paths") != NomadString::npos);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(!compileSources(batch, *compiler).succeeded());
     const std::vector<SourceRoot> conflicting{
@@ -374,7 +496,8 @@ BOOST_AUTO_TEST_CASE(dotted_module_identity_collisions_and_conflicting_owners_ar
     const auto duplicate = loadSourceRoots(conflicting);
     BOOST_REQUIRE(duplicate.diagnostics.size() == 1U);
     BOOST_TEST(duplicate.diagnostics[0].message.find("both modules") != NomadString::npos);
-    Runtime conflictingRuntime;
+    const auto conflictingRuntimeOwner = Runtime::create();
+    auto& conflictingRuntime = *conflictingRuntimeOwner;
     auto conflictingCompiler = conflictingRuntime.createCompiler();
     BOOST_TEST(!compileSources(duplicate, *conflictingCompiler).succeeded());
 }
@@ -396,7 +519,8 @@ BOOST_AUTO_TEST_CASE(module_overrides_preserve_ownership_for_existing_and_unsave
     BOOST_TEST(batch.sources[1].scriptName == "$os.nested.new");
     BOOST_TEST(batch.sources[1].relativePath == NomadPath("nested/new.nomad"));
     BOOST_TEST(batch.sources[1].owner == "os");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
 }
@@ -442,7 +566,8 @@ BOOST_AUTO_TEST_CASE(windows_path_matching_is_case_insensitive)
 
     BOOST_REQUIRE(batch.diagnostics.empty());
     BOOST_REQUIRE(batch.sources.size() == 1U);
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
 }
@@ -466,10 +591,12 @@ BOOST_AUTO_TEST_CASE(editor_override_bypasses_exclusively_locked_disk_file)
     const auto batch = loadSourcePaths(std::vector{directory.getPath()}, overrides);
     BOOST_REQUIRE(batch.diagnostics.empty());
     BOOST_REQUIRE(batch.sources.size() == 1U);
-    Runtime editorRuntime;
+    const auto editorRuntimeOwner = Runtime::create();
+    auto& editorRuntime = *editorRuntimeOwner;
     auto editorCompiler = editorRuntime.createCompiler();
     BOOST_TEST(compileSources(batch, *editorCompiler).succeeded());
-    Runtime diskRuntime;
+    const auto diskRuntimeOwner = Runtime::create();
+    auto& diskRuntime = *diskRuntimeOwner;
     auto diskCompiler = diskRuntime.createCompiler();
     BOOST_TEST(!compileSources(loadSourcePaths(std::vector{path}), *diskCompiler).succeeded());
 }
@@ -488,7 +615,8 @@ BOOST_AUTO_TEST_CASE(directory_aliases_do_not_duplicate_module_sources_or_break_
     BOOST_REQUIRE(batch.diagnostics.empty());
     BOOST_REQUIRE(batch.sources.size() == 1U);
     BOOST_TEST(batch.sources[0].scriptName == "$os.main");
-    Runtime runtime;
+    const auto runtimeOwner = Runtime::create();
+    auto& runtime = *runtimeOwner;
     auto compiler = runtime.createCompiler();
     BOOST_TEST(compileSources(batch, *compiler).succeeded());
 }

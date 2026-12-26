@@ -11,6 +11,47 @@
 namespace nomad {
 
 DeclareId(VariableId);
+DeclareId(MemberVariableId);
+
+class ClassType;
+class CompositeType;
+enum class MemberVisibility;
+
+class Variable final {
+public:
+    Variable(
+        MemberVariableId id,
+        const CompositeType* ownerType,
+        NomadString name,
+        const Type* valueType,
+        NomadString doc = {}
+    );
+    Variable(const Variable&) = delete;
+    Variable& operator=(const Variable&) = delete;
+    [[nodiscard]] MemberVariableId getId() const;
+    [[nodiscard]] const ClassType* getClassType() const;
+    [[nodiscard]] const CompositeType* getOwnerType() const;
+    [[nodiscard]] const NomadString& getName() const;
+    [[nodiscard]] const Type* getValueType() const;
+    [[nodiscard]] const NomadString& getDoc() const;
+    void setDocumentation(NomadString documentation);
+    [[nodiscard]] MemberVisibility getVisibility() const;
+    void setVisibility(MemberVisibility visibility);
+    [[nodiscard]] MemberVisibility getSetterVisibility() const;
+    void setSetterVisibility(MemberVisibility visibility);
+    [[nodiscard]] bool hasExplicitInitializer() const;
+    void setHasExplicitInitializer(bool hasExplicitInitializer);
+
+private:
+    const MemberVariableId m_id;
+    const CompositeType* m_ownerType;
+    NomadString m_name;
+    const Type* m_valueType;
+    NomadString m_doc;
+    MemberVisibility m_visibility;
+    MemberVisibility m_setterVisibility;
+    bool m_hasExplicitInitializer = false;
+};
 
 class VariableDefinition {
 public:

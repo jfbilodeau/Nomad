@@ -20,7 +20,7 @@ namespace nomad {
 namespace {
 
 void requireIncluded(ModulePackageContext& context, const NomadPath& relative) {
-    if (context.isResourceExcluded(relative)) {
+    if (context.tools.isResourceExcluded(relative)) {
         throw ModuleException(
             "Package exclusions must not remove compiled sprite file: '" +
             pathToUtf8(relative) + "'"
@@ -31,9 +31,12 @@ void requireIncluded(ModulePackageContext& context, const NomadPath& relative) {
 } // namespace
 
 void packageGameResources(ModulePackageContext* context) {
-    if (context == nullptr || context->source == nullptr || context->release == nullptr ||
-        (!context->dryRun && context->stagingDirectory.empty()) ||
-        !context->recordFile || !context->excludeResource || !context->isResourceExcluded) {
+    if (
+        context == nullptr ||
+        context->source == nullptr ||
+        context->release == nullptr ||
+        (!context->dryRun && context->stagingDirectory.empty())
+    ) {
         throw ModuleException("Game packaging requires a complete module package context");
     }
 
@@ -74,14 +77,14 @@ void packageGameResources(ModulePackageContext* context) {
             }
             const auto groups = packSpriteGroups(sources, maxTextureSize, padding);
             for (const auto& source : sources) {
-                context->excludeResource(source.filePath.lexically_relative(context->resourceDirectory));
+                context->tools.excludeResource(source.filePath.lexically_relative(context->resourceDirectory));
             }
 
             const auto destinationRoot = NomadPath("res") / relativeRoot;
-            context->recordFile(destinationRoot / NOMAD_SPRITE_CATALOG_FILE_NAME);
+            context->tools.recordFile(destinationRoot / NOMAD_SPRITE_CATALOG_FILE_NAME);
             for (const auto& group : groups) {
                 for (auto pageIndex = NomadIndex{0}; pageIndex < group.pages.size(); ++pageIndex) {
-                    context->recordFile(
+                    context->tools.recordFile(
                         destinationRoot / pathFromUtf8(makePackedSpritePageFileName(group.name, pageIndex))
                     );
                 }

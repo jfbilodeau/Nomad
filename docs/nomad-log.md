@@ -30,6 +30,8 @@ log.warning $"Unexpected score: {score}"
 ```
 
 Messages include a timestamp, severity, and script file, function, and line.
+Script filenames are basenames, including their extension, rather than full
+source paths. Native C++ messages retain their supplied source locations.
 The default minimum level is `info` for both the logger and its sinks. Debug
 messages require both thresholds to be lowered to `debug`.
 The default sink writes to the console; error and

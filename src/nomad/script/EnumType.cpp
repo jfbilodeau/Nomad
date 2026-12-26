@@ -21,7 +21,7 @@ EnumType::EnumType(
 }
 
 void EnumType::initValue(RuntimeValue* value) const {
-    value->setIntegerValue(0);
+    value->setIntegerValue(1);
 }
 
 NomadString EnumType::getTypeName() const {
@@ -30,6 +30,12 @@ NomadString EnumType::getTypeName() const {
 
 void EnumType::copyValue(const RuntimeValue* sourceValue, RuntimeValue* destinationValue) const {
     destinationValue->setIntegerValue(sourceValue->getIntegerValue());
+}
+
+void EnumType::emitInitFunctionVariable(OpCodeEmitter& emitter, const NomadIndex offset) const {
+    emitter.addOpCode(op_code_load_default_r);
+    emitter.addId(getId().id);
+    emitStoreFunctionVariable(emitter, offset);
 }
 
 void EnumType::toString(const RuntimeValue* value, NomadString& string) const {

@@ -5,6 +5,7 @@
 #include <nomad/project/ProjectConfiguration.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModulePackageToolsImpl.hpp>
 #include <nomad/system/ProjectSession.hpp>
 
 #include <TestDirectory.hpp>
@@ -18,26 +19,35 @@ using namespace nomad::test;
 
 namespace {
 
+[[nodiscard]] ModulePackageToolsImpl packageTools() {
+    return ModulePackageToolsImpl(
+        {},
+        [](const NomadPath& source, const NomadPath& destination) {
+            BOOST_TEST(source.filename() == "res");
+            BOOST_TEST(destination == NomadPath("res"));
+        },
+        {},
+        [](const NomadPath&) { BOOST_FAIL("No resources should be generated"); },
+        [](const NomadPath&) { BOOST_FAIL("No resources should be excluded"); },
+        [](const NomadPath&) { return false; }
+    );
+}
+
 ModulePackageContext packageContext(
     const NomadConfiguration& source,
     NomadConfiguration& release,
     const TestDirectory& directory,
+    ModulePackageTools& tools,
     const bool dryRun
 ) {
-    ModulePackageContext context{};
+    ModulePackageContext context{.tools = tools};
     context.source = &source;
     context.release = &release;
     context.projectDirectory = directory.getPath();
     context.resourceDirectory = directory.getPath();
     context.stagingDirectory = directory.getPath() / "dist" / "staging";
     context.dryRun = dryRun;
-    context.recordFile = [](const NomadPath&) { BOOST_FAIL("No resources should be generated"); };
-    context.excludeResource = [](const NomadPath&) { BOOST_FAIL("No resources should be excluded"); };
-    context.isResourceExcluded = [](const NomadPath&) { return false; };
-    context.copyDirectory = [](const NomadPath& source, const NomadPath& destination) {
-        BOOST_TEST(source.filename() == "res");
-        BOOST_TEST(destination == NomadPath("res"));
-    };
+
     return context;
 }
 
@@ -112,7 +122,8 @@ BOOST_AUTO_TEST_CASE(packaging_delegates_game_configuration_without_creating_a_r
         auto host = ModuleHost::create(source, directory.getPath(), modules, {}, ModuleMode::Packaging);
         BOOST_TEST(host->getRuntime() == nullptr);
         auto release = source;
-        auto context = packageContext(source, release, directory, dryRun);
+        auto tools = packageTools();
+        auto context = packageContext(source, release, directory, tools, dryRun);
         host->package(context);
 
         BOOST_TEST(release.requireString("game.entry") == "launch");
@@ -169,7 +180,8 @@ BOOST_AUTO_TEST_CASE(game_validation_is_shared_by_application_analysis_and_packa
             for (const auto dryRun : {true, false}) {
                 auto host = ModuleHost::create(source, directory.getPath(), modules, {}, ModuleMode::Packaging);
                 auto release = source;
-                auto context = packageContext(source, release, directory, dryRun);
+                auto tools = packageTools();
+                auto context = packageContext(source, release, directory, tools, dryRun);
                 BOOST_CHECK_THROW(host->package(context), NomadException);
                 BOOST_TEST(!std::filesystem::exists(context.stagingDirectory));
             }
@@ -192,7 +204,8 @@ BOOST_AUTO_TEST_CASE(api_only_projects_preserve_game_configuration_without_valid
     for (const auto mode : {ModuleMode::Application, ModuleMode::Analysis, ModuleMode::Packaging}) {
         auto host = ModuleHost::create(project.document, project.root, modules, {}, mode);
         if (mode == ModuleMode::Packaging) {
-            auto context = packageContext(project.document, release, directory, true);
+            auto tools = packageTools();
+            auto context = packageContext(project.document, release, directory, tools, true);
             host->package(context);
         }
     }

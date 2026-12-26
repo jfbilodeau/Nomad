@@ -1,0 +1,201 @@
+## A reference to an existing scene.
+## References become unavailable when the scene is removed.
+open class Scene
+    ## A creation callback invoked with the newly created scene as this.
+    message OnCreation
+
+    ## An update callback invoked with the scene being updated as this.
+    message OnUpdate
+
+    ## The ID assigned to this scene when it was created.
+    present id = system.INVALID_ID
+
+    ## The name of this scene.
+    name = ""
+
+    ## The number of vertical tiles in this scene's map. Zero before map dimensions are set.
+    present tileMapHeight = 0
+
+    ## The number of horizontal tiles in this scene's map. Zero before map dimensions are set.
+    present tileMapWidth = 0
+
+    ## The RGBA tint of this scene. Component edits update this scene directly.
+    tint = new Color
+
+    ## The z-index used to order this scene.
+    z = 0
+
+    private cameraFollowEntityId = system.INVALID_ID
+    private cameraXValue = 0.0
+    private cameraYValue = 0.0
+    private onPostUpdateCallback:Scene.OnUpdate
+    private onUpdateCallback:Scene.OnUpdate
+    private tileHeight = 0
+    private tileWidth = 0
+
+    private init id:int
+        this.id = id
+    end
+
+    ## The camera's x position. Writing it stops following an entity.
+    prop cameraX
+        return this.cameraXValue
+    set
+        this.cameraXValue = value
+        this.cameraFollowEntityId = system.INVALID_ID
+    end
+
+    ## The camera's y position. Writing it stops following an entity.
+    prop cameraY
+        return this.cameraYValue
+    set
+        this.cameraYValue = value
+        this.cameraFollowEntityId = system.INVALID_ID
+    end
+
+    ## The height of this scene's map in pixels.
+    prop tileMapHeightInPixels this.tileMapHeight * this.tileHeight
+
+    ## The width of this scene's map in pixels.
+    prop tileMapWidthInPixels this.tileMapWidth * this.tileWidth
+
+    ## Adds a looping animation for a consecutive range of tiles.
+    ## ---
+    ## - tileName: Name of the first tile in the animation.
+    ## - count: Number of consecutive tiles to animate.
+    ## - speed: Scene updates per displayed tile frame.
+    foreign fun addAnimatedTile tileName:string count:int speed:int
+
+    ## Makes the camera follow an entity in this scene on scene updates.
+    ## If the entity is missing or removed, following stops without changing the camera position.
+    ## ---
+    ## - entityId: ID of the entity to follow.
+    fun cameraFollow entityId:int
+        # Preserve the signed 32-bit engine ID conversion.
+        this.cameraFollowEntityId = entityId & 0xFFFFFFFF
+        if this.cameraFollowEntityId > 0x7FFFFFFF
+            this.cameraFollowEntityId = this.cameraFollowEntityId - 0x100000000
+        end
+    end
+
+    ## Creates a new entity for this scene.
+    ## ---
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    ## - initializer: Message invoked with the newly created entity as this.
+    fun createEntity x:float y:float layer:int initializer:Entity.OnCreation
+        this.createEntityThen x y layer initializer Entity.OnCreation.empty
+    end
+
+    ## Creates a new entity for this scene by initializer name.
+    ## ---
+    ## - functionName: Name of a void script function taking one Entity argument.
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    fun createEntityByName functionName:string x:float y:float layer:int
+        this.createEntityByNameThen functionName x y layer Entity.OnCreation.empty
+    end
+
+    ## Creates an entity and executes a callback after creation.
+    ## ---
+    ## - functionName: Name of a void script function taking one Entity argument.
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    ## - function: Message invoked afterward with the created entity as this. An empty value is ignored.
+    foreign fun createEntityByNameThen functionName:string x:float y:float layer:int function:Entity.OnCreation
+
+    ## Creates an entity and executes a callback after creation.
+    ## ---
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    ## - initializer: Message invoked with the newly created entity as this.
+    ## - onCreated: Message invoked afterward on the same entity. An empty value is ignored.
+    foreign fun createEntityThen x:float y:float layer:int initializer:Entity.OnCreation onCreated:Entity.OnCreation
+
+    ## Creates a text entity for this scene by initializer name.
+    ## ---
+    ## - functionName: Name of a void script function taking one Entity argument.
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    ## - text: Text to display for the entity.
+    fun createTextByNameEntity functionName:string x:float y:float layer:int text:string
+        this.createTextEntityAndThen functionName x y layer text Entity.OnCreation.empty
+    end
+
+    ## Creates a text entity for this scene.
+    ## ---
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    ## - text: Text to display for the entity.
+    ## - initializer: Message invoked with the newly created entity as this.
+    foreign fun createTextEntity x:float y:float layer:int text:string initializer:Entity.OnCreation
+
+    ## Creates a text entity and executes a callback after creation.
+    ## ---
+    ## - functionName: Name of a void script function taking one Entity argument.
+    ## - x: X position of the entity.
+    ## - y: Y position of the entity.
+    ## - layer: Layer of the entity.
+    ## - text: Text to display for the entity.
+    ## - function: Message invoked afterward with the created entity as this. An empty value is ignored.
+    foreign fun createTextEntityAndThen functionName:string x:float y:float layer:int text:string function:Entity.OnCreation
+
+    ## Loads an input mapping for this scene.
+    ## ---
+    ## - mappingName: Name of the input mapping to load.
+    foreign fun loadInputMapping mappingName:string
+
+    ## Loads a map for this scene.
+    ## ---
+    ## - mapName: Name of the map to load, without the .tmj extension.
+    ## - tileSetTexture: Name of the tile set texture, without the .png extension.
+    foreign fun loadMap mapName:string tileSetTexture:string
+
+    ## Sets the handler called after each scene update.
+    ## ---
+    ## - callback: Message invoked with this scene as this. An empty value disables the notification.
+    fun onPostUpdate callback:Scene.OnUpdate
+        this.onPostUpdateCallback = callback
+    end
+
+    ## Sets the handler called before each scene update.
+    ## ---
+    ## - callback: Message invoked with this scene as this. An empty value disables the notification.
+    fun onUpdate callback:Scene.OnUpdate
+        this.onUpdateCallback = callback
+    end
+
+    ## Pauses all entities in this scene.
+    foreign fun pauseAll
+
+    ## Queues removal of this scene.
+    foreign fun removeSelf
+
+    ## Finds matching entities in every layer of this scene.
+    ## Candidates are snapshotted before predicates run, including the current entity if it matches.
+    ## An unavailable scene or unbound predicate raises a runtime error.
+    ## ---
+    ## - predicate: Tests each candidate entity.
+    ##
+    ## A snapshot array of matching entity references in entity insertion order.
+    ## References become unavailable when their entity or scene is removed.
+    foreign fun select predicate:game.SelectPredicate return Entity[]
+
+    ## Sets both camera coordinates and stops following an entity.
+    ## ---
+    ## - x: X position of the camera.
+    ## - y: Y position of the camera.
+    fun setCameraPosition x:float y:float
+        this.cameraX = x
+        this.cameraY = y
+    end
+
+    ## Unpauses all entities in this scene.
+    foreign fun unpauseAll
+end

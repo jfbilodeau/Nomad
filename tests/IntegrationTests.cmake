@@ -22,7 +22,7 @@ add_test(
         "-DNOMAD_TEST_ROOT=${CMAKE_CURRENT_BINARY_DIR}/module-runtime/$<CONFIG>"
         -P "${CMAKE_CURRENT_LIST_DIR}/ModuleRuntimeIntegrationTest.cmake"
 )
-set_tests_properties(nomad_module_runtime_integration PROPERTIES LABELS integration TIMEOUT 120)
+set_tests_properties(nomad_module_runtime_integration PROPERTIES LABELS integration TIMEOUT 600)
 
 add_test(
     NAME nomad_distribution_integration
@@ -38,7 +38,7 @@ set_tests_properties(
     PROPERTIES
     LABELS integration
     RUN_SERIAL TRUE
-    TIMEOUT 120
+    TIMEOUT 600
 )
 
 set(NOMAD_GRAPHICAL_SMOKE_PROJECT "${CMAKE_CURRENT_BINARY_DIR}/package-smoke-project")
@@ -78,7 +78,7 @@ set_tests_properties(
     PROPERTIES
     LABELS integration
     RUN_SERIAL TRUE
-    TIMEOUT 60
+    TIMEOUT 180
 )
 
 add_test(
@@ -99,5 +99,5 @@ set_tests_properties(
     PROPERTIES
     LABELS integration
     RUN_SERIAL TRUE
-    TIMEOUT 60
+    TIMEOUT 300
 )

@@ -5,6 +5,7 @@
 #include <nomad/compiler/SourceLoader.hpp>
 
 #include <nomad/system/ModuleHost.hpp>
+#include <nomad/system/ModulePackageToolsImpl.hpp>
 #include <nomad/system/Path.hpp>
 #include <nomad/system/ProjectSession.hpp>
 #include <nomad/system/String.hpp>
@@ -158,8 +159,13 @@ void copyDirectory(
     const NomadPath& destination,
     const std::vector<NomadString>& exclusions,
     const std::set<NomadPath>& excludedResources,
+    const std::function<bool(const NomadPath&)>& isSourceExcluded,
     const std::function<void(const NomadPath&, const NomadPath&)>& copyResource
 ) {
+    if (isSourceExcluded(resources)) {
+        return;
+    }
+
     std::error_code error;
 
     if (!std::filesystem::is_directory(resources, error)) {
@@ -179,6 +185,12 @@ void copyDirectory(
         }
 
         const auto& entry = *iterator;
+        if (isSourceExcluded(entry.path())) {
+            iterator.disable_recursion_pending();
+            iterator.increment(error);
+
+            continue;
+        }
 
         if (entry.is_symlink(error)) {
             throw ProjectPackagingException(
@@ -561,7 +573,8 @@ ProjectPackageResult packageProject(
     const NomadProject& project,
     const NomadPath& runtimeDirectory,
     const bool force,
-    const bool dryRun
+    const bool dryRun,
+    const std::optional<CompilerOptions> compilerOptions
 ) {
     const auto& configuration = project.configuration;
 
@@ -613,6 +626,22 @@ ProjectPackageResult packageProject(
         throw ProjectPackagingException("Failed to load packaging modules: " + NomadString(error.what()));
     }
     const auto moduleScriptRoots = getModuleScriptRoots(modules);
+    std::vector<NomadPath> testDirectories;
+    for (const auto& root : getTestSourceRoots(project.document, project.root)) {
+        testDirectories.push_back(root.path);
+    }
+
+    for (const auto& module : modules) {
+        for (const auto& root : getTestSourceRoots(module)) {
+            testDirectories.push_back(root.path);
+        }
+    }
+
+    const auto isTestFile = [&](const NomadPath& path) {
+        return std::ranges::any_of(testDirectories, [&](const auto& root) {
+            return getSourceRelativePath(root, path).has_value();
+        });
+    };
     const auto moduleSources = loadSourceRoots(moduleScriptRoots);
     if (!moduleSources.diagnostics.empty()) {
         throw ProjectPackagingException("Failed to package module scripts: " +
@@ -712,7 +741,7 @@ ProjectPackageResult packageProject(
                 packageFiles.createDirectory(destination / "scripts");
             }
             for (const auto& source : moduleSources.sources) {
-                if (source.owner == module.name) {
+                if (source.owner == module.name && !isTestFile(*source.source.filePath)) {
                     packageFiles.copy(
                         *source.source.filePath, destination / "scripts" / source.relativePath
                     );
@@ -721,18 +750,16 @@ ProjectPackageResult packageProject(
             moduleNames.push_back(module.name);
         }
 
-        auto release = NomadConfiguration::parse(serializeReleaseProject(project));
+        auto release = NomadConfiguration::parse(serializeReleaseProject(project, compilerOptions));
         release.setStringArray("nomad.modules", moduleNames);
         std::set<NomadPath> excludedResources;
-        ModulePackageContext context{};
-        context.source = &project.document;
-        context.release = &release;
-        context.projectDirectory = project.root;
-        context.stagingDirectory = staging;
-        context.dryRun = dryRun;
         std::map<NomadPath, NomadPath> copiedResources;
         auto packagedScriptDirectories = scriptDirectories;
-        context.copyFile = [&](const NomadPath& source, const NomadPath& relative) {
+        const auto copyResourceFile = [&](const NomadPath& source, const NomadPath& relative) {
+            if (isTestFile(source)) {
+                return;
+            }
+
             if (source.extension() == ".nomad") {
                 for (const auto& root : moduleScriptRoots) {
                     const auto moduleRelative = getSourceRelativePath(root.path, source);
@@ -746,11 +773,18 @@ ProjectPackageResult packageProject(
                 packageFiles.copy(source, relative);
             }
         };
-        context.copyDirectory = [&](const NomadPath& source, const NomadPath& destination) {
+        const auto copyResourceDirectory = [&](const NomadPath& source, const NomadPath& destination) {
             if (isWithin(outputDirectory, source) || isWithin(source, outputDirectory)) {
                 throw ProjectPackagingException("Package output must not contain or replace the project resources");
             }
-            copyDirectory(source, destination, configuration.package.exclude, excludedResources, context.copyFile);
+            copyDirectory(
+                source,
+                destination,
+                configuration.package.exclude,
+                excludedResources,
+                isTestFile,
+                copyResourceFile
+            );
             for (auto index = NomadIndex{0}; index < scriptDirectories.size(); ++index) {
                 const auto scriptPath = (project.root / scriptDirectories[index]).lexically_normal();
                 const auto relative = scriptPath.lexically_relative(source.lexically_normal());
@@ -759,18 +793,30 @@ ProjectPackageResult packageProject(
                 }
             }
         };
-        context.writeFile = [&](const NomadPath& relative, const NomadStringView content) {
-            packageFiles.write(relative, content);
-        };
-        context.recordFile = [&](const NomadPath& relative) {
-            packageFiles.reserve(relative);
-        };
-        context.excludeResource = [&](const NomadPath& relative) {
-            validatePackagePath(relative);
-            excludedResources.insert(relative.lexically_normal());
-        };
-        context.isResourceExcluded = [&](const NomadPath& relative) {
-            return isExcluded(relative, configuration.package.exclude);
+        ModulePackageToolsImpl packageTools(
+            copyResourceFile,
+            copyResourceDirectory,
+            [&](const NomadPath& relative, const NomadStringView content) {
+                packageFiles.write(relative, content);
+            },
+            [&](const NomadPath& relative) {
+                packageFiles.reserve(relative);
+            },
+            [&](const NomadPath& relative) {
+                validatePackagePath(relative);
+                excludedResources.insert(relative.lexically_normal());
+            },
+            [&](const NomadPath& relative) {
+                return isExcluded(relative, configuration.package.exclude);
+            }
+        );
+        ModulePackageContext context{
+            .source = &project.document,
+            .release = &release,
+            .projectDirectory = project.root,
+            .dryRun = dryRun,
+            .stagingDirectory = staging,
+            .tools = packageTools
         };
         try {
             moduleHost->package(context);
@@ -805,7 +851,7 @@ ProjectPackageResult packageProject(
         release.setStringArray("scripts.directories", releaseScriptPaths);
         (void)getScriptPaths(release);
         for (auto index = NomadIndex{0}; index < scriptDirectories.size(); ++index) {
-            context.copyDirectory(project.root / scriptDirectories[index], releaseScripts[index]);
+            context.tools.copyDirectory(project.root / scriptDirectories[index], releaseScripts[index]);
         }
         release.setStringArray("nomad.modules", moduleNames);
         packageFiles.write(pathFromUtf8(NOMAD_PROJECT_FILE_NAME), release.serialize());

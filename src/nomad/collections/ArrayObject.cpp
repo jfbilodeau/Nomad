@@ -13,6 +13,7 @@
 #include <nomad/system/String.hpp>
 
 #include <cstdint>
+#include <limits>
 
 namespace nomad {
 
@@ -27,16 +28,32 @@ ArrayObject::ArrayObject(const Type* elementType):
 ArrayObject::ArrayObject(const Type* elementType, const std::span<const NomadInteger> dimensions):
     ArrayObject(elementType)
 {
-    auto count = NomadIndex{1};
+    auto hasEmptyDimension = false;
     for (auto dimension = NomadIndex{0}; dimension < dimensions.size(); ++dimension) {
         const auto size = dimensions[dimension];
-        if (size <= 0) {
+        if (size < 0) {
             throw NomadException("Array dimension " + toString(dimension + 1) +
-                " must be greater than zero, got " + toString(size));
+                " must be non-negative, got " + toString(size));
         }
+
+        if (static_cast<std::uintmax_t>(size) > std::numeric_limits<NomadIndex>::max()) {
+            throw NomadException("Array dimension " + toString(dimension + 1) +
+                " exceeds the maximum supported size");
+        }
+
+        hasEmptyDimension = hasEmptyDimension || size == 0;
+    }
+
+    if (hasEmptyDimension) {
+        return;
+    }
+
+    auto count = NomadIndex{1};
+    for (const auto size : dimensions) {
         if (static_cast<std::uintmax_t>(size) > m_values.max_size() / count) {
             throw NomadException("Array dimensions exceed the maximum element count");
         }
+
         count *= static_cast<NomadIndex>(size);
     }
 
@@ -68,23 +85,20 @@ NomadIndex ArrayObject::getCount() const {
     return m_values.size();
 }
 
-std::unique_ptr<ArrayObject> ArrayObject::createCopy() const {
+ArrayObjectRef ArrayObject::createCopy() const {
     const auto size = [this](const NomadIndex dimension) {
         return static_cast<NomadInteger>(getDimensionSize(dimension));
     };
-    std::unique_ptr<ArrayObject> snapshot;
+    ArrayObjectRef snapshot;
     switch (getDimensionCount()) {
     case 1:
-        snapshot = m_values.empty() ? std::make_unique<Array1dObject>(m_elementType) :
-            std::make_unique<Array1dObject>(m_elementType, size(0));
+        snapshot = ArrayObjectRef::adopt(new Array1dObject(m_elementType, size(0)));
         break;
     case 2:
-        snapshot = m_values.empty() ? std::make_unique<Array2dObject>(m_elementType) :
-            std::make_unique<Array2dObject>(m_elementType, size(0), size(1));
+        snapshot = ArrayObjectRef::adopt(new Array2dObject(m_elementType, size(0), size(1)));
         break;
     case 3:
-        snapshot = m_values.empty() ? std::make_unique<Array3dObject>(m_elementType) :
-            std::make_unique<Array3dObject>(m_elementType, size(0), size(1), size(2));
+        snapshot = ArrayObjectRef::adopt(new Array3dObject(m_elementType, size(0), size(1), size(2)));
         break;
     default:
         throw NomadException("Invalid array rank");

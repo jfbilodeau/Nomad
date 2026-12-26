@@ -9,12 +9,9 @@ namespace nomad {
 ListIterator::ListIterator(ListObject* list):
     IteratorObject(list->getElementType()), m_list(list), m_version(list->getStructuralVersion())
 {
-    m_list->addRef();
 }
 
-ListIterator::~ListIterator() {
-    m_list->releaseRef();
-}
+ListIterator::~ListIterator() = default;
 
 bool ListIterator::onMoveNext(RuntimeValue& value) {
     if (m_list->getStructuralVersion() != m_version) {

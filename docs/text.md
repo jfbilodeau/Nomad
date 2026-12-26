@@ -27,8 +27,10 @@ Prefix a catalog key with `t.` to read its value. Keys can contain dots to
 organize related text:
 
 ```nomad
-this.text.value = t.game.title
-this.text.value = t.menu.start
+params entity:Entity
+
+entity.text = t.game.title
+entity.text = t.menu.start
 ```
 
 Text constants are registered before scripts are compiled and cannot be

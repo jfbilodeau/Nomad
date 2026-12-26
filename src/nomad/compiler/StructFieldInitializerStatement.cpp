@@ -3,13 +3,13 @@
 #include <nomad/compiler/StructFieldInitializerStatement.hpp>
 
 #include <nomad/compiler/Compiler.hpp>
-#include <nomad/compiler/StructMemberDeclaration.hpp>
+#include <nomad/compiler/CompositeMemberDeclaration.hpp>
 
 #include <nomad/script/Type.hpp>
 
 namespace nomad {
 
-StructFieldInitializerStatement::StructFieldInitializerStatement(StructMemberDeclaration* member):
+StructFieldInitializerStatement::StructFieldInitializerStatement(CompositeMemberDeclaration* member):
     Statement(member->getLine(), member->getColumn()),
     m_member(member)
 {}
@@ -30,8 +30,8 @@ void StructFieldInitializerStatement::onCompile(Compiler* compiler, ScriptCallab
     IdentifierDefinition receiver;
     receiver.identifierType = IdentifierType::Receiver;
     receiver.valueType = function->getClassType();
-    const auto* property = compiler->getRuntime()->getProperty(m_member->getPropertyId());
-    StorageLocation(receiver).getProperty(*property).emitAssignment(
+    const auto* property = compiler->getRuntime()->getVariable(m_member->getMemberId());
+    StorageLocation(receiver).getVariable(*property).emitAssignment(
         *compiler, function, *m_member->getInitializer(), m_stagingVariable);
 }
 

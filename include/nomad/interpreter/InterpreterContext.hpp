@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <nomad/script/Member.hpp>
+
 #include <nomad/Nomad.hpp>
 
 #include <nomad/compiler/CompilerContext.hpp>
@@ -106,7 +108,7 @@ public:
     [[nodiscard]] const InterpreterReceiver* getReceiver() const;
     // Borrows the complete struct receiver of an active method/constructor frame.
     [[nodiscard]] std::span<RuntimeValue> getMutableReceiverStorage();
-    void setReceiverProperty(PropertyId propertyId, const InterpreterValue& value);
+    void setReceiverProperty(const MemberReference& member, const InterpreterValue& value);
     void setReceiverProperty(NomadStringView propertyPath, const InterpreterValue& value);
 
     // --- Result ---
@@ -142,7 +144,7 @@ public:
     // Assigns the selected field in current storage, preserving unrelated RHS changes.
     void setVariableProperty(
         const NomadString& name,
-        PropertyId propertyId,
+        MemberVariableId propertyId,
         const InterpreterValue& value
     );
     void setVariableProperty(

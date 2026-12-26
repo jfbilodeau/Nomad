@@ -16,6 +16,8 @@
 #include <nomad/game/InputManager.hpp>
 
 #include <nomad/script/Callable.hpp>
+#include <nomad/script/Closure.hpp>
+#include <nomad/script/Reference.hpp>
 #include <nomad/script/RuntimeValue.hpp>
 #include <nomad/script/Variable.hpp>
 
@@ -23,10 +25,12 @@
 
 #include <array>
 #include <functional>
+#include <memory>
 
 namespace nomad {
 
 // Forward declarations
+class Array1dObject;
 class DebugConsole;
 class Canvas;
 class ThisEntityVariableContext;
@@ -36,8 +40,21 @@ class Resource;
 class ResourceManager;
 class Scene;
 class ScriptFunction;
-class Closure;
+class Interpreter;
 class VirtualMachine;
+class WindowObject;
+struct PreparedSpriteBatch;
+
+using WindowObjectRef = Reference<WindowObject>;
+using Array1dObjectRef = Reference<Array1dObject>;
+
+namespace generated::game {
+class Audio;
+class Font;
+class Image;
+class Scene_OnCreation;
+class game_SelectPredicate;
+}
 
 class GameException final : public NomadException {
 public:
@@ -50,14 +67,15 @@ constexpr NomadFloat DEBUG_CONSOLE_DEFAULT_SCALE = 1.25f;
 
 const NomadString DEBUG_CONSOLE_VISIBLE_VARIABLE = "game.debug.console.visible";
 const NomadString DEBUG_CONSOLE_SCALE_VARIABLE = "game.debug.console.scale";
+// Keep the persisted key; the script property is game.debug.draw.
 const NomadString DEBUG_DRAW_VISIBLE_VARIABLE = "game.debug.draw.visible";
 
 class Game {
 public:
     // Creates a fully initialized engine against SDL's dummy video and audio drivers: no display
-    // server or visible window, but a valid window, renderer and canvas. The complete script API is
-    // registered without compiling or running the game's own scripts.
-    [[nodiscard]] static std::unique_ptr<Game> createHeadless(GameOptions options);
+    // server or visible window, but a valid window, renderer and canvas. Script-declared APIs
+    // require their module sources and the corresponding binding phase.
+    [[nodiscard]] static std::unique_ptr<Game> createHeadless(Runtime* runtime, GameOptions options);
 
     [[nodiscard]] static std::unique_ptr<Game> createForRuntime(
         Runtime* runtime,
@@ -70,8 +88,30 @@ public:
     ~Game();
 
     [[nodiscard]] Runtime* getRuntime() const;
+    [[nodiscard]] const Interpreter& getInterpreter() const;
+    [[nodiscard]] VirtualMachine& getVirtualMachine() const;
+    void setVirtualMachine(VirtualMachine& machine);
+    void registerBodyFunctions();
+    void registerFontFunctions();
+    [[nodiscard]] std::function<void()> createAudioCompletionCallback(ClosureRef closure);
+    [[nodiscard]] generated::game::Audio loadAudio(
+        VirtualMachine& machine,
+        const NomadString& audioName
+    );
+    [[nodiscard]] generated::game::Font loadFont(
+        VirtualMachine& machine,
+        const NomadString& fontName,
+        NomadInteger fontSize
+    );
+    [[nodiscard]] generated::game::Image loadImage(
+        VirtualMachine& machine,
+        const NomadString& imageName
+    );
     [[nodiscard]] Canvas* getCanvas() const;
     [[nodiscard]] ResourceManager* getResources() const;
+
+    [[nodiscard]] NomadFloat getVolume(VirtualMachine& machine) const;
+    void setVolume(VirtualMachine& machine, NomadFloat volume);
 
     void setDebug(bool debug);
     [[nodiscard]] bool isDebug() const;
@@ -93,9 +133,13 @@ public:
 
     [[nodiscard]] const NomadString& getOrganization() const;
     void setOrganization(const NomadString& organization);
+    [[nodiscard]] NomadString getOrganization(VirtualMachine& machine) const;
+    void setOrganization(VirtualMachine& machine, const NomadString& organization);
 
     [[nodiscard]] const NomadString& getName() const;
     void setName(const NomadString& name);
+    [[nodiscard]] NomadString getName(VirtualMachine& machine) const;
+    void setName(VirtualMachine& machine, const NomadString& name);
 
     [[nodiscard]] NomadString getResourcePath() const;
     [[nodiscard]] NomadString getStatePath() const;
@@ -113,14 +157,17 @@ public:
     // Debug settings. Changes are saved to `debug.json` automatically.
     void setDebugConsoleVisible(bool visible);
     [[nodiscard]] bool isDebugConsoleVisible() const;
+    [[nodiscard]] bool getDebugConsoleVisible(VirtualMachine& machine);
     void setDebugConsoleScale(NomadFloat scale);
     [[nodiscard]] NomadFloat getDebugConsoleScale() const;
+    [[nodiscard]] NomadFloat getDebugConsoleScale(VirtualMachine& machine);
     void setDebugDrawVisible(bool visible);
     [[nodiscard]] bool isDebugDrawVisible() const;
+    [[nodiscard]] bool getDebugDrawVisible(VirtualMachine& machine);
 
     void run();
     void quit();
-    void prepareScripts(std::function<void()> compile);
+    void loadSprites();
     void executeEntry();
     void onEntryExecuted();
     void releaseScriptState();
@@ -133,20 +180,33 @@ public:
     [[nodiscard]] uint64_t getRenderDuration() const;
 
     [[nodiscard]] CallableId getFunctionId(const NomadString& functionName) const;
-    void executeFunction(CallableId functionId, Scene* scene, Entity* thisEntity, Entity* otherEntity = nullptr);
+    [[nodiscard]] CallableId getEntityInitializerId(const NomadString& functionName) const;
+    [[nodiscard]] CallableId getSceneInitializerId(const NomadString& functionName) const;
+    void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args = {});
     void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
-    void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args);
-    void executeFunction(CallableId functionId, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
-    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others = {}, const std::vector<RuntimeValue>& args = {});
+    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args = {});
     // The caller owns the copy placed in `returnValue` and must free it through the function's return type.
-    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<Entity*>& others, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
+    void executeFunction(const Closure* closure, Scene* scene, Entity* entity, const std::vector<RuntimeValue>& args, RuntimeValue& returnValue);
 
-    [[nodiscard]] bool executePredicate(CallableId functionId) const;
+    [[nodiscard]] Array1dObjectRef select(
+        VirtualMachine& machine,
+        const generated::game::game_SelectPredicate& predicate
+    );
 
     NomadId createScene(
         const NomadString& sceneName,
-        CallableId functionId,
-        std::unique_ptr<Closure> postCreateClosure = nullptr
+        ClosureRef initClosure,
+        ClosureRef postCreateClosure = nullptr
+    );
+    [[nodiscard]] NomadInteger createSceneByNameThen(
+        VirtualMachine& machine,
+        const NomadString& functionName,
+        const generated::game::Scene_OnCreation& postCreateFunction
+    );
+    [[nodiscard]] NomadInteger createSceneThen(
+        VirtualMachine& machine,
+        const generated::game::Scene_OnCreation& function,
+        const generated::game::Scene_OnCreation& postCreateFunction
     );
     void removeScene(const Scene* scene);
     [[nodiscard]] Scene* getSceneById(NomadId id) const;
@@ -155,30 +215,18 @@ public:
 
     NomadId addEntityToScene(
         NomadId sceneId,
-        CallableId initFunctionId,
+        ClosureRef initClosure,
         NomadFloat x,
         NomadFloat y,
         NomadFloat width,
         NomadFloat height,
         NomadInteger layer,
         const NomadString& text,
-        std::unique_ptr<Closure> postCreateClosure = nullptr
+        ClosureRef postCreateClosure = nullptr
     );
     void removeEntityFromScene(NomadId sceneId, NomadId entityId);
 
-    void dispatchEvent(const EventDispatch& dispatch);
-    void triggerEvent(const NomadString& eventName);
-    void triggerSceneEvent(NomadId sceneId, const NomadString& eventName);
-    void triggerSceneLayerEvent(NomadId sceneId, NomadInteger layerNumber, const NomadString& eventName);
-    void triggerEntityEvent(NomadId sceneId, NomadId entityId, const NomadString& eventName, std::vector<RuntimeValue> args = {});
-    void triggerEntityEvent(
-        EventId eventId,
-        NomadId sceneId,
-        NomadId entityId,
-        std::vector<RuntimeValue> args
-    );
-    void scheduleEntityEvent(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, const NomadString& eventName);
-    void scheduleEntityCallback(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, CallableId callback);
+    void scheduleEntityCallback(NomadId sceneId, NomadId entityId, NomadInteger frameCount, NomadBoolean repeat, ClosureRef callback);
 
     [[nodiscard]] bool running() const;
     [[nodiscard]] bool isPaused() const;
@@ -190,9 +238,12 @@ public:
 
     void setClearColor(const Color& color);
     [[nodiscard]] const Color& getClearColor() const;
+    void setClearColor(VirtualMachine& machine, NomadInteger color);
+    [[nodiscard]] NomadInteger getClearColor(VirtualMachine& machine) const;
 
     [[nodiscard]] GameExecutionContext* getCurrentContext();
     [[nodiscard]] const GameExecutionContext* getCurrentContext() const;
+    [[nodiscard]] bool isInScene(VirtualMachine& machine) const;
 
     void setLanguage(const NomadString& languageCode);
     [[nodiscard]] const NomadString& getLanguage() const;
@@ -225,25 +276,19 @@ private:
     void initConstants() const;
 
     void initFunctions();
-    void initAudioFunctions();
-    void initGameFunctions();
+    void initGameFontFunctions();
     void initInputFunctions();
-    void initOtherEntityFunctions();
-    void initSceneFunctions();
-    void initSystemFunctions();
     void initThisEntityFunctions();
     void initWindowFunctions();
+    void initWindowProperties();
+    void setWindowTitle(const NomadString& title);
     void initVariableContext();
     void initResourceManager();
 
     // Init dynamic variables
     void initDynamicVariables();
-    void initGameDynamicVariables();
     void initInputDynamicVariables();
-    void initOtherDynamicVariables();
-    void initSceneDynamicVariables() const;
     void initThisDynamicVariables();
-    void initWindowDynamicVariables();
 
     void initDebugConsole();
 
@@ -258,9 +303,8 @@ private:
     void createPathToFile(const NomadString& fileName) const;
     void loadTextIntoConst(const NomadString& languageCode) const;
 
-    void loadSpritesAndCompileScripts(std::function<void()> compile);
     [[nodiscard]] NomadIndex loadAudio();
-    [[nodiscard]] NomadIndex loadSprites();
+    [[nodiscard]] PreparedSpriteBatch prepareSprites();
 
     void render(Canvas* canvas) const;
     void update();
@@ -273,17 +317,7 @@ private:
     [[nodiscard]]
     bool processGameEventCreateEntity(const GameEventCreateEntity& event);
     [[nodiscard]]
-    bool processGameDispatchEvent(const GameEventDispatch& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerEvent(const GameEventTriggerEvent& event) const;
-    [[nodiscard]]
     bool processGameEventRemoveEntity(const GameEventRemoveEntity& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerSceneEvent(const GameEventTriggerSceneEvent& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerSceneLayerEvent(const GameEventTriggerSceneLayerEvent& event) const;
-    [[nodiscard]]
-    bool processGameEventTriggerEntityEvent(const GameEventTriggerEntityEvent& event) const;
     [[nodiscard]]
     bool processGameEventTriggerEntityCallback(const GameEventTriggerEntityCallback& event);
 
@@ -292,7 +326,7 @@ private:
     void processInput(SDL_MouseButtonEvent& event);
     void processInput(SDL_GamepadButtonEvent& event) const;
     void dispatchInputEvent(const InputEvent& event) const;
-    void executeWindowCallback(const std::shared_ptr<Closure>& callback, const std::vector<RuntimeValue>& args = {});
+    void executeWindowCallback(const ClosureRef& callback, const std::vector<RuntimeValue>& args = {});
 
     [[nodiscard]] NomadId getNextSceneId();
     // The current scene being processed
@@ -305,7 +339,6 @@ private:
 
     const VariableMap* m_sceneVariableMap = nullptr;
     const VariableMap* m_thisEntityVariableMap = nullptr;
-    const VariableMap* m_otherEntityVariableMap = nullptr;
 
     bool m_debugSettingsLoaded = false;
     bool m_debugConsoleVisible = false;
@@ -340,19 +373,20 @@ private:
     std::function<bool()> m_pollExit;
 
     SDL_Window* m_window = nullptr;
+    WindowObjectRef m_windowObject;
     SDL_Renderer* m_renderer = nullptr;
     bool m_sdlTtfInitialized = false;
     std::unique_ptr<Canvas> m_canvas;
     Color m_clearColor = Colors::White;
     // Using shared pointers for window event closures to allows closures to be replaced in the event handler.
-    std::shared_ptr<Closure> m_onWindowResize;
-    std::shared_ptr<Closure> m_onWindowMove;
-    std::shared_ptr<Closure> m_onWindowGainFocus;
-    std::shared_ptr<Closure> m_onWindowLoseFocus;
-    std::shared_ptr<Closure> m_onWindowMaximize;
-    std::shared_ptr<Closure> m_onWindowMinimize;
-    std::shared_ptr<Closure> m_onWindowRestore;
-    std::shared_ptr<Closure> m_onWindowClose;
+    ClosureRef m_onWindowResize;
+    ClosureRef m_onWindowMove;
+    ClosureRef m_onWindowGainFocus;
+    ClosureRef m_onWindowLoseFocus;
+    ClosureRef m_onWindowMaximize;
+    ClosureRef m_onWindowMinimize;
+    ClosureRef m_onWindowRestore;
+    ClosureRef m_onWindowClose;
 
     // Performance
     NomadInteger m_currentFrame = 0;
@@ -363,9 +397,9 @@ private:
 
     std::unique_ptr<DebugConsole> m_debugConsole;
 
-    std::unique_ptr<Runtime> m_ownedRuntime;
     Runtime* m_runtime = nullptr;
-    std::unique_ptr<VirtualMachine> m_virtualMachine;
+    VirtualMachine* m_virtualMachine = nullptr;
+    std::unique_ptr<Interpreter> m_interpreter;
     GameExecutionContext m_currentContext;
 
     NomadString m_language = "en";

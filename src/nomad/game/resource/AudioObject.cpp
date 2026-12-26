@@ -2,11 +2,16 @@
 
 #include <nomad/game/resource/AudioObject.hpp>
 
+#include <nomad/game/Game.hpp>
+
 #include <nomad/game/resource/Audio.hpp>
+#include <nomad/game/resource/AudioPlayback.hpp>
+
+#include <nomad/generated/game/Bindings.hpp>
 
 #include <nomad/log/Logger.hpp>
 
-#include <nomad/game/resource/AudioPlayback.hpp>
+#include <nomad/script/VirtualMachine.hpp>
 
 #include <utility>
 
@@ -64,6 +69,50 @@ void AudioObject::detachManager() {
 
 const AudioResource* AudioObject::getResource() const {
     return m_resource;
+}
+
+void AudioObject::requireResource(VirtualMachine& machine) const {
+    if (m_resource == nullptr) {
+        machine.fault("Audio resource is no longer available");
+    }
+}
+
+void AudioObject::play(VirtualMachine& machine) {
+    requireResource(machine);
+    playOnce();
+}
+
+void AudioObject::playLoop(VirtualMachine& machine) {
+    requireResource(machine);
+    playLoop();
+}
+
+void AudioObject::playOnceThen(
+    VirtualMachine& machine,
+    const generated::game::AudioCompletion& callback
+) {
+    requireResource(machine);
+    auto& game = generated::game::GameHubInstance<Game>::getInstance(*machine.getRuntime()).getNative();
+    try {
+        playOnceThen(game.createAudioCompletionCallback(callback.getClosure()));
+    } catch (const AudioException& error) {
+        machine.fault(error.what());
+    }
+}
+
+void AudioObject::pause(VirtualMachine& machine) {
+    requireResource(machine);
+    pause();
+}
+
+void AudioObject::resume(VirtualMachine& machine) {
+    requireResource(machine);
+    resume();
+}
+
+void AudioObject::stop(VirtualMachine& machine) {
+    requireResource(machine);
+    stop();
 }
 
 void AudioObject::playOnce() {
@@ -142,6 +191,24 @@ bool AudioObject::isLooping() const {
     return m_track != nullptr && MIX_GetTrackLoops(m_track) != 0;
 }
 
+NomadBoolean AudioObject::getPlaying(VirtualMachine& machine) const {
+    requireResource(machine);
+
+    return isPlaying();
+}
+
+NomadBoolean AudioObject::getPaused(VirtualMachine& machine) const {
+    requireResource(machine);
+
+    return isPaused();
+}
+
+NomadBoolean AudioObject::getLooping(VirtualMachine& machine) const {
+    requireResource(machine);
+
+    return isLooping();
+}
+
 void AudioObject::setVolume(const NomadFloat volume) {
     const auto previousVolume = m_volume;
     m_volume = audio::clampVolume(volume);
@@ -152,6 +219,17 @@ void AudioObject::setVolume(const NomadFloat volume) {
 
 NomadFloat AudioObject::getVolume() const {
     return m_volume;
+}
+
+void AudioObject::setVolume(VirtualMachine& machine, const NomadFloat volume) {
+    requireResource(machine);
+    setVolume(volume);
+}
+
+NomadFloat AudioObject::getVolume(VirtualMachine& machine) const {
+    requireResource(machine);
+
+    return getVolume();
 }
 
 void AudioObject::setCategoryVolume(const NomadFloat volume) {

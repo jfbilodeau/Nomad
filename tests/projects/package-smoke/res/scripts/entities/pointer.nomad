@@ -1,5 +1,9 @@
-this.setSprite "sprites.checker"
-this.sprite.x = 32.0
-this.sprite.y = 32.0
-this.onUpdate followMouse
-this.text.color = 0xFFF
+params entity:Entity
+
+entity.spriteName = "sprites.checker"
+entity.spriteX = 32.0
+entity.spriteY = 32.0
+entity.onUpdate fun
+    followMouse this
+end
+entity.textColor = 0xFFF

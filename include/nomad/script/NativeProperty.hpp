@@ -23,8 +23,8 @@ public:
 
     [[nodiscard]] const NativeProperty* asNativeProperty() const override;
     [[nodiscard]] NativePropertyInfo getInfo() const;
-    [[nodiscard]] CallableId getGetterMethodId() const noexcept;
-    [[nodiscard]] CallableId getSetterMethodId() const noexcept;
+    [[nodiscard]] CallableId getGetterMethodId() const noexcept override;
+    [[nodiscard]] CallableId getSetterMethodId() const noexcept override;
     [[nodiscard]] bool hasGetterCallback() const noexcept;
     [[nodiscard]] bool hasSetterCallback() const noexcept;
     // Requires the raw callback; caller handles receiver binding and value ownership.

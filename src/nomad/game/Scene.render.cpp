@@ -17,10 +17,11 @@ void Scene::render(Canvas* canvas) const {
 
     const auto resolutionWidth = static_cast<NomadFloat>(resolution.getX());
     const auto resolutionHeight = static_cast<NomadFloat>(resolution.getY());
+    const auto cameraPosition = getCameraPosition();
 
     // Use integer-aligned camera offset to avoid sub-pixel gaps between tiles
-    const auto rawOffsetX = -m_cameraPosition.getX() + resolutionWidth / 2.0f;
-    const auto rawOffsetY = -m_cameraPosition.getY() + resolutionHeight / 2.0f;
+    const auto rawOffsetX = -cameraPosition.getX() + resolutionWidth / 2.0f;
+    const auto rawOffsetY = -cameraPosition.getY() + resolutionHeight / 2.0f;
 
     const auto alignedOffsetX = std::round(rawOffsetX);
     const auto alignedOffsetY = std::round(rawOffsetY);
@@ -43,23 +44,24 @@ void Scene::render(Canvas* canvas) const {
         createDebugDraw(canvas, &debugDraw);
 
         for (const auto& layer : m_layers) {
-            b2World_Draw(layer.worldId, &debugDraw);
+            b2World_Draw(layer.physicsWorld->getWorldId(), &debugDraw);
         }
     }
 
     // Render tint.
-    if (m_tint.getAlpha() != 0x00) {
+    const auto tint = getTint();
+    if (tint.getAlpha() != 0x00) {
         auto width = static_cast<NomadFloat>(resolution.getX());
         auto height = static_cast<NomadFloat>(resolution.getY());
 
         const RectangleF tintRect(
-            -m_cameraPosition.getX() + width / 2.0f,
-            -m_cameraPosition.getY() + height / 2.0f,
+            -cameraPosition.getX() + width / 2.0f,
+            -cameraPosition.getY() + height / 2.0f,
             width,
             height
         );
 
-        canvas->renderRectangle(tintRect, m_tint);
+        canvas->renderRectangle(tintRect, tint);
     }
 
     canvas->setOffset(previousOffset);
@@ -67,18 +69,36 @@ void Scene::render(Canvas* canvas) const {
 
 void Scene::renderTileMap(const Canvas* canvas, const Scene::Layer& layer) const {
     if (layer.hasTileMap) {
-        for (auto y = 0; y < m_tileMapHeight; ++y) {
-            for (auto x = 0; x < m_tileMapWidth; ++x) {
-                const auto groundTileIndex = layer.tileMap[y * m_tileMapWidth + x];
+        const auto tileMapWidth = getTileMapWidth();
+        const auto tileMapHeight = getTileMapHeight();
+        const auto tileWidth = static_cast<Coord>(getTileWidth());
+        const auto tileHeight = static_cast<Coord>(getTileHeight());
+        for (auto y = 0; y < tileMapHeight; ++y) {
+            for (auto x = 0; x < tileMapWidth; ++x) {
+                const auto groundTileIndex = layer.tileMap[y * tileMapWidth + x];
                 if (groundTileIndex > 0) {
-                    renderTile(canvas, static_cast<Coord>(y), static_cast<Coord>(x), groundTileIndex);
+                    renderTile(
+                        canvas,
+                        static_cast<Coord>(y),
+                        static_cast<Coord>(x),
+                        groundTileIndex,
+                        tileWidth,
+                        tileHeight
+                    );
                 }
             }
         }
     }
 }
 
-void Scene::renderTile(const Canvas* canvas, const Coord y, const Coord x, const NomadIndex tileIndex) const {
+void Scene::renderTile(
+    const Canvas* canvas,
+    const Coord y,
+    const Coord x,
+    const NomadIndex tileIndex,
+    const Coord tileWidth,
+    const Coord tileHeight
+) const {
     auto displayedTileIndex = tileIndex;
     for (const auto& animatedTile : m_animatedTiles) {
         if (tileIndex == animatedTile.startId) {
@@ -89,9 +109,6 @@ void Scene::renderTile(const Canvas* canvas, const Coord y, const Coord x, const
 
     if (displayedTileIndex > 0 && displayedTileIndex < m_tiles.size()) {
         const auto source = m_tiles[displayedTileIndex].source.toRectangleF();
-
-        const auto tileWidth = static_cast<Coord>(m_tileWidth);
-        const auto tileHeight = static_cast<Coord>(m_tileHeight);
 
         const RectangleF destination(
             x * tileWidth,
